@@ -4036,35 +4036,13 @@
   text-align: center;
 }
 
-.dev-group-sub {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
 
-/* Usage & Billing: two wide menus, each a column of compact rows with an
-   accent rule, so a spend check reads as a short ledger, not a card wall. */
-.dev-update-groups--usage {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dev-update-groups--usage .dev-update-group summary {
-  min-height: 52px;
-}
-
+/* Usage & Billing: the menus keep the page's three-column rhythm, and their
+   links are slim rows with hairline borders rather than tall cards. */
 .dev-update-groups--usage .dev-link-card {
   min-height: 0;
-  gap: 4px;
-  padding: 12px 14px 12px 16px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.dev-update-groups--usage .dev-link-card:hover {
-  border-left-color: var(--accent);
+  gap: 2px;
+  padding: 10px 12px;
 }
 
 .dev-open-all {
@@ -4262,8 +4240,6 @@
   }
 
   .dev-search-count { text-align: right; }
-
-  .dev-group-sub { display: none; }
 
   .dev-filter-controls { justify-content: space-between; }
   .dev-filter-select { flex: 1; max-width: none; }
