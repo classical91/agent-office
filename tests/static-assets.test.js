@@ -265,3 +265,14 @@ test('Dev Links #ai-usage opens the Usage & Billing section', () => {
   assert.match(page, /function openFromHash\(\)/);
   assert.match(page, /addEventListener\('hashchange', openFromHash\)/);
 });
+
+test('Dev Links drops Local Shortcuts and offers a section filter and list view', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  assert.doesNotMatch(page, /Local Shortcuts/);
+  assert.doesNotMatch(page, /localhost:5678|localhost:8080/);
+  assert.match(page, /<select id="dev-section-filter"/);
+  assert.match(page, /data-dev-view="grid"/);
+  assert.match(page, /data-dev-view="list"/);
+  const css = fs.readFileSync(path.join(DIST, 'shared.css'), 'utf8');
+  assert.match(css, /\.dev-page\.is-list-view \.dev-link-card/);
+});

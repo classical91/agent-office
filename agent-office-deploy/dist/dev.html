@@ -206,6 +206,15 @@
           <span class="dev-search-icon" aria-hidden="true">⌕</span>
           <input id="dev-search" type="search" placeholder="Search links…" title="Press / to focus" autocomplete="off" spellcheck="false" aria-label="Search dev links by name, description, URL, or section" aria-describedby="dev-search-count"/>
         </div>
+        <div class="dev-filter-controls">
+          <select id="dev-section-filter" class="dev-filter-select" aria-label="Show links from one section">
+            <option value="">All sections</option>
+          </select>
+          <div class="dev-view-toggle" role="group" aria-label="Link layout">
+            <button type="button" data-dev-view="grid" aria-pressed="true">Grid</button>
+            <button type="button" data-dev-view="list" aria-pressed="false">List</button>
+          </div>
+        </div>
         <div class="dev-search-count" id="dev-search-count" role="status" aria-live="polite"></div>
       </div>
 
@@ -592,31 +601,6 @@
           </a>
         </div>
       </section>
-
-      <section class="dev-link-section">
-        <div class="dev-section-heading">
-          <span>Local Shortcuts</span>
-          <small>Common localhost surfaces</small>
-        </div>
-        <div class="dev-link-grid">
-          <a class="dev-link-card" href="http://localhost:3000/" target="_blank" rel="noopener noreferrer">
-            <strong>Local App :3000</strong>
-            <span>Default frontend dev server.</span>
-          </a>
-          <a class="dev-link-card" href="http://localhost:5678/" target="_blank" rel="noopener noreferrer">
-            <strong>Local n8n :5678</strong>
-            <span>Local workflow editor when n8n is running.</span>
-          </a>
-          <a class="dev-link-card" data-gateway="local" href="http://localhost:18789/" target="_blank" rel="noopener noreferrer">
-            <strong>Gateway :18789</strong>
-            <span>Agent Office gateway endpoint from Settings.</span>
-          </a>
-          <a class="dev-link-card" href="http://localhost:8080/" target="_blank" rel="noopener noreferrer">
-            <strong>Local API :8080</strong>
-            <span>Common local backend or proxy port.</span>
-          </a>
-        </div>
-      </section>
     </div>
   </div>
 
@@ -650,7 +634,24 @@ switchView('dev', document.querySelector('.nav-item.active'));
   var groups = [];
   var groupsWraps = Array.prototype.slice.call(document.querySelectorAll('.dev-update-groups'));
   var searching = false;
+  // Flat: every menu open in the flow, either because a search is showing its
+  // matches or because the list view lays every link out in rows.
+  var flat = false;
   var storagePrefix = 'ao-dev-section-collapsed:';
+  var page = document.querySelector('.dev-page');
+  var sectionFilter = document.getElementById('dev-section-filter');
+  var viewButtons = Array.prototype.slice.call(document.querySelectorAll('[data-dev-view]'));
+  var VIEW_KEY = 'ao-dev-view';
+  var SECTION_KEY = 'ao-dev-section-filter';
+  var listView = false;
+
+  function readPref(key){
+    try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+  }
+
+  function writePref(key, value){
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
 
   function slugify(text){
     return String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -747,6 +748,12 @@ switchView('dev', document.querySelector('.nav-item.active'));
       header.appendChild(heading);
       header.appendChild(createOpenAll(section, titleText));
       setSectionCollapsed(section, readSavedCollapsed(section), false);
+      if (sectionFilter) {
+        var option = document.createElement('option');
+        option.value = section.getAttribute('data-dev-section-id');
+        option.textContent = titleText.trim();
+        sectionFilter.appendChild(option);
+      }
     }
     Array.prototype.forEach.call(section.querySelectorAll('.dev-update-group'), function(el){
       groups.push(el);
@@ -754,10 +761,20 @@ switchView('dev', document.querySelector('.nav-item.active'));
       var platform = summary.textContent.trim();
       summary.appendChild(createOpenAll(el, platform));
       el.addEventListener('toggle', function(){
-        if (el.open && !searching) closeGroups(el);
+        if (el.open && !flat) closeGroups(el);
       });
     });
     Array.prototype.forEach.call(section.querySelectorAll('.dev-link-card'), function(el){
+      // The address column for the list view; the grid hides it.
+      var host = document.createElement('em');
+      host.className = 'dev-link-host';
+      try {
+        var url = new URL(el.href);
+        host.textContent = url.host + (url.pathname === '/' ? '' : url.pathname);
+      } catch (e) {
+        host.textContent = el.getAttribute('href') || '';
+      }
+      el.appendChild(host);
       var group = el.closest ? el.closest('.dev-update-group') : null;
       var groupSummary = group ? group.querySelector('summary') : null;
       var groupText = groupSummary ? groupSummary.firstChild.textContent : '';
@@ -774,37 +791,74 @@ switchView('dev', document.querySelector('.nav-item.active'));
     var query = input.value.trim().toLowerCase();
     // Every term has to hit, so "railway docs" narrows instead of widening.
     var terms = query ? query.split(/\s+/) : [];
+    var onlySection = sectionFilter ? sectionFilter.value : '';
     var shown = 0;
 
     cards.forEach(function(card){
-      var match = terms.every(function(term){ return card.haystack.indexOf(term) !== -1; });
+      var section = card.el.closest('.dev-link-section');
+      var inSection = !onlySection || (section && section.getAttribute('data-dev-section-id') === onlySection);
+      var match = inSection && terms.every(function(term){ return card.haystack.indexOf(term) !== -1; });
       card.el.hidden = !match;
       if (match) shown += 1;
     });
 
-    // Searching shows the matches in place, inside every menu that has one;
-    // clearing the box closes them all again.
+    // Searching (or the list view) shows the links in place, inside every menu
+    // that has one; going back to the plain grid closes them all again.
     searching = terms.length > 0;
-    groupsWraps.forEach(function(wrap){ wrap.classList.toggle('is-searching', searching); });
+    var wasFlat = flat;
+    flat = searching || listView;
+    groupsWraps.forEach(function(wrap){ wrap.classList.toggle('is-flat', flat); });
     groups.forEach(function(group){
       var groupHasMatch = !!group.querySelector('.dev-link-card:not([hidden])');
-      group.hidden = searching && !groupHasMatch;
-      group.open = searching && groupHasMatch;
+      group.hidden = flat && !groupHasMatch;
+      if (flat) group.open = groupHasMatch;
+      else if (wasFlat) group.open = false;
     });
 
     sections.forEach(function(section){
       var hasMatch = !!section.querySelector('.dev-link-card:not([hidden])');
       section.hidden = !hasMatch;
-      if (terms.length && hasMatch) setSectionCollapsed(section, false);
-      if (!terms.length && hasMatch) setSectionCollapsed(section, readSavedCollapsed(section), false);
+      // A section picked from the filter is the thing being asked for, so it
+      // opens even if it was collapsed.
+      if ((terms.length || onlySection) && hasMatch) setSectionCollapsed(section, false);
+      if (!terms.length && !onlySection && hasMatch) setSectionCollapsed(section, readSavedCollapsed(section), false);
     });
 
-    countEl.textContent = terms.length
+    countEl.textContent = (terms.length || onlySection)
       ? shown + ' of ' + cards.length + ' links'
       : cards.length + ' links';
     emptyTermEl.textContent = '“' + input.value.trim() + '”';
     emptyEl.hidden = !(terms.length && shown === 0);
   }
+
+  function setView(view, persist){
+    listView = view === 'list';
+    if (page) page.classList.toggle('is-list-view', listView);
+    viewButtons.forEach(function(button){
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-dev-view') === (listView ? 'list' : 'grid')));
+    });
+    if (persist) writePref(VIEW_KEY, listView ? 'list' : 'grid');
+  }
+
+  viewButtons.forEach(function(button){
+    button.addEventListener('click', function(){
+      setView(button.getAttribute('data-dev-view'), true);
+      applyFilter();
+    });
+  });
+
+  if (sectionFilter) {
+    var savedSection = readPref(SECTION_KEY);
+    if (savedSection && sectionFilter.querySelector('option[value="' + savedSection + '"]')) {
+      sectionFilter.value = savedSection;
+    }
+    sectionFilter.addEventListener('change', function(){
+      writePref(SECTION_KEY, sectionFilter.value);
+      applyFilter();
+    });
+  }
+
+  setView(readPref(VIEW_KEY), false);
 
   input.addEventListener('input', applyFilter);
   input.addEventListener('search', applyFilter); // the native clear button
@@ -818,13 +872,13 @@ switchView('dev', document.querySelector('.nav-item.active'));
 
   // A click anywhere else puts the open menu away, as a menu should.
   document.addEventListener('click', function(e){
-    if (searching) return;
+    if (flat) return;
     if (e.target.closest && e.target.closest('.dev-update-group')) return;
     closeGroups(null);
   });
 
   document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape' && !searching) closeGroups(null);
+    if (e.key === 'Escape' && !flat) closeGroups(null);
   });
 
   // "/" focuses the box unless something else is already taking typing.
@@ -849,9 +903,15 @@ switchView('dev', document.querySelector('.nav-item.active'));
     var isGroup = target.classList.contains('dev-update-group');
     var section = isGroup ? target.closest('.dev-link-section') : target;
     if (!section || !section.classList.contains('dev-link-section')) return;
+    // A link to a section the filter is hiding shows every section again.
+    if (sectionFilter && sectionFilter.value && sectionFilter.value !== section.getAttribute('data-dev-section-id')) {
+      sectionFilter.value = '';
+      writePref(SECTION_KEY, '');
+      applyFilter();
+    }
     setSectionCollapsed(section, false);
     if (isGroup) {
-      closeGroups(target);
+      if (!flat) closeGroups(target);
       target.open = true;
     }
     target.scrollIntoView({ block: 'start' });
