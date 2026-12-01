@@ -225,23 +225,41 @@
           <span>Usage &amp; Billing</span>
           <small>Model, API, and infrastructure usage</small>
         </div>
-        <div class="dev-link-grid">
-          <a class="dev-link-card" href="https://claude.ai/new#settings/usage" target="_blank" rel="noopener noreferrer">
-            <strong>Claude Usage</strong>
-            <span>Claude account usage and limits.</span>
-          </a>
-          <a class="dev-link-card" href="https://chatgpt.com/codex/cloud/settings/analytics#usage" target="_blank" rel="noopener noreferrer">
-            <strong>Codex Cloud Usage</strong>
-            <span>Codex cloud analytics and usage.</span>
-          </a>
-          <a class="dev-link-card" href="https://railway.com/workspace/usage" target="_blank" rel="noopener noreferrer">
-            <strong>Railway Usage</strong>
-            <span>Workspace infrastructure usage and costs.</span>
-          </a>
-          <a class="dev-link-card" href="https://console.x.com/accounts/2085041362089508864" target="_blank" rel="noopener noreferrer">
-            <strong>X API Usage</strong>
-            <span>X developer account usage and plan.</span>
-          </a>
+        <div class="dev-update-groups dev-update-groups--usage">
+          <details class="dev-update-group" id="usage-ai-plans">
+            <summary>AI Plans<small class="dev-group-sub">Claude, ChatGPT, Grok</small></summary>
+            <div class="dev-link-grid">
+              <a class="dev-link-card" href="https://claude.ai/new#settings/usage" target="_blank" rel="noopener noreferrer">
+                <strong>Claude Usage</strong>
+                <span>Claude account usage and limits.</span>
+              </a>
+              <a class="dev-link-card" href="https://chatgpt.com/settings/usage?tab=overview" target="_blank" rel="noopener noreferrer">
+                <strong>ChatGPT Usage</strong>
+                <span>ChatGPT plan usage overview.</span>
+              </a>
+              <a class="dev-link-card" href="https://console.x.ai/team/9a1fb5df-4e2d-4777-8403-a883dc1e3478" target="_blank" rel="noopener noreferrer">
+                <strong>Grok Usage</strong>
+                <span>xAI team console usage overview.</span>
+              </a>
+            </div>
+          </details>
+          <details class="dev-update-group" id="usage-platforms">
+            <summary>Platforms &amp; Infrastructure<small class="dev-group-sub">X API, Railway, GitHub</small></summary>
+            <div class="dev-link-grid">
+              <a class="dev-link-card" href="https://console.x.com/accounts/2085041362089508864" target="_blank" rel="noopener noreferrer">
+                <strong>X API Usage</strong>
+                <span>X developer account usage and plan.</span>
+              </a>
+              <a class="dev-link-card" href="https://railway.com/workspace/usage" target="_blank" rel="noopener noreferrer">
+                <strong>Railway Usage</strong>
+                <span>Workspace infrastructure usage and costs.</span>
+              </a>
+              <a class="dev-link-card" href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer">
+                <strong>GitHub Billing</strong>
+                <span>GitHub plan, Actions minutes, Copilot, and payment.</span>
+              </a>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -758,7 +776,13 @@ switchView('dev', document.querySelector('.nav-item.active'));
     Array.prototype.forEach.call(section.querySelectorAll('.dev-update-group'), function(el){
       groups.push(el);
       var summary = el.querySelector('summary');
-      var platform = summary.textContent.trim();
+      var platform = summary.firstChild.textContent.trim();
+      // How many sites sit behind the menu, so a closed one still says so.
+      var count = document.createElement('span');
+      count.className = 'dev-group-count';
+      count.textContent = el.querySelectorAll('.dev-link-card').length;
+      count.setAttribute('aria-label', count.textContent + ' links');
+      summary.insertBefore(count, summary.firstChild.nextSibling);
       summary.appendChild(createOpenAll(el, platform));
       el.addEventListener('toggle', function(){
         if (el.open && !flat) closeGroups(el);

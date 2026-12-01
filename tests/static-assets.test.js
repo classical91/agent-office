@@ -216,7 +216,7 @@ test('Dev Links Tokens & Credentials includes GitHub, Railway, and OpenClaw cred
 test('Dev Links places usage dashboards above platform update feeds', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   assert.ok(page.indexOf('Usage &amp; Billing') < page.indexOf('Platform Update Feeds'));
-  assert.match(page, /chatgpt\.com\/codex\/cloud\/settings\/analytics#usage/);
+  assert.match(page, /chatgpt\.com\/settings\/usage\?tab=overview/);
   assert.match(page, /console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/usage/);
   assert.match(page, /platform\.openai\.com\/settings\/organization\/usage/);
   assert.match(page, /claude\.ai\/new#settings\/usage/);
@@ -247,14 +247,20 @@ test('Dev Links has an API Usage section for Grok, Claude, and ChatGPT', () => {
   assert.match(section, /platform\.openai\.com\/settings\/organization\/usage/);
 });
 
-test('Dev Links Usage & Billing lists each usage link as its own card', () => {
+test('Dev Links Usage & Billing groups its links into dropdowns', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>Usage &amp; Billing</span>');
   const end = page.indexOf('<span>AI Update</span>');
   const section = page.slice(start, end);
-  assert.doesNotMatch(section, /<details/);
+  assert.match(section, /<details class="dev-update-group"/);
   assert.match(section, />Claude Usage</);
-  assert.match(section, />Codex Cloud Usage</);
+  assert.match(section, />ChatGPT Usage</);
+  assert.match(section, /https:\/\/chatgpt\.com\/settings\/usage\?tab=overview/);
+  assert.doesNotMatch(section, /codex\/cloud\/settings\/analytics/);
+  assert.match(section, />Grok Usage</);
+  assert.match(section, /https:\/\/console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478"/);
+  assert.match(section, />GitHub Billing</);
+  assert.match(section, /https:\/\/github\.com\/settings\/billing/);
   assert.match(section, />Railway Usage</);
   assert.match(section, />X API Usage</);
 });
