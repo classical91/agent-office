@@ -233,11 +233,12 @@ test('Dev Links Usage & Billing includes the X developer account', () => {
   assert.match(section, />X API Usage</);
 });
 
-test('Dev Links has an API Usage section for Grok, Claude, and ChatGPT', () => {
+test('Dev Links Usage & Billing holds the Grok, Claude, and ChatGPT API dropdowns', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  const start = page.indexOf('<span>API Usage</span>');
-  const end = page.indexOf('Platform Update Feeds');
-  assert.ok(page.indexOf('Usage &amp; Billing') < start && start < end);
+  assert.doesNotMatch(page, /<span>API Usage<\/span>/);
+  const start = page.indexOf('<span>Usage &amp; Billing</span>');
+  const end = page.indexOf('<span>AI Update</span>');
+  assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
   assert.match(section, /<summary>Grok &middot; xAI<\/summary>/);
   assert.match(section, /<summary>Claude &middot; Anthropic<\/summary>/);
