@@ -23,6 +23,7 @@ const sharebotNewsroom = require('./sharebot-newsroom.js');
 const happyHour = require('./happy-hour.js');
 const workflowDashboard = require('./workflow-dashboard.js');
 const intelRadarWatch = require('./intel-radar-watch.js').createWatchlist();
+const releaseFeed = require('./intel-radar-watch.js').createReleaseFeed();
 
 process.env.TZ = process.env.APP_TIMEZONE || 'America/Vancouver';
 
@@ -6590,6 +6591,19 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // Latest Skills & Plugins on Platform Watch. Refreshed daily on its own;
+    // ?refresh=1 asks for a fresh pull, which the feed throttles.
+    if (pathname === '/api/skills-plugins') {
+      if (!requireDropsAuth(res, req)) return;
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Use GET.' }, { Allow: 'GET' });
+        return;
+      }
+      const payload = await releaseFeed.getPayload(parsedUrl.searchParams.get('refresh') === '1');
+      sendJson(res, 200, payload);
+      return;
+    }
+
     // -- WEBSITE VISITORS ----------------------------------------
 
     // Open on purpose: the browsers reporting in are strangers by definition.
@@ -8659,6 +8673,7 @@ storageReady.then(async storage => {
 
   startResetTimerProcessor(storage);
   startWellnessSync();
+  releaseFeed.startDailyRefresh();
 
   if (!PASSPHRASE_HASH && IS_DEPLOYED) {
     console.error(
