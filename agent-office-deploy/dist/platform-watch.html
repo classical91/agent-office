@@ -31,7 +31,7 @@
   }catch(e){}
 })();
 </script>
-<link rel="stylesheet" href="intel-radar.css?v=1"/>
+<link rel="stylesheet" href="intel-radar.css?v=2"/>
 <link rel="stylesheet" href="page-ai-handoff.css?v=1"/>
 </head>
 <body>
@@ -254,6 +254,62 @@
 
       <div id="ai-handoff"></div>
 
+      <section class="ao-card release-feed" id="release-feed" aria-labelledby="release-feed-title">
+        <div class="ao-card-head release-feed-head">
+          <div>
+            <p class="ao-section-label">Skills &amp; Plugins</p>
+            <h2 id="release-feed-title">Latest skills and plugins</h2>
+          </div>
+          <div class="release-feed-status">
+            <span class="ao-badge" id="release-status-pill" role="status">Loading</span>
+            <span class="ao-badge"><span>Last successful refresh</span><strong id="release-last-refresh">Loading...</strong></span>
+          </div>
+        </div>
+
+        <p class="inline-note">
+          New and updated releases from official sources, newest first. Refreshed automatically once a day.
+        </p>
+
+        <div class="release-filters" role="search">
+          <label class="release-filter release-filter--search">
+            <span class="ao-label">Search by name</span>
+            <input class="ao-input" id="release-search" type="search" autocomplete="off" placeholder="e.g. security, pdf, figma"/>
+          </label>
+          <label class="release-filter">
+            <span class="ao-label">Platform</span>
+            <select class="ao-input" id="release-platform"><option value="">All platforms</option></select>
+          </label>
+          <label class="release-filter">
+            <span class="ao-label">Category</span>
+            <select class="ao-input" id="release-category"><option value="">All categories</option></select>
+          </label>
+          <label class="release-filter">
+            <span class="ao-label">Release</span>
+            <select class="ao-input" id="release-type">
+              <option value="">New and updated</option>
+              <option value="new">New only</option>
+              <option value="update">Updates only</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="release-columns">
+          <div class="release-column">
+            <h3 class="release-column-title">Latest Skills <span class="ao-badge" id="release-skills-count">0</span></h3>
+            <div class="release-list" id="release-skills" aria-live="polite" aria-busy="true"></div>
+          </div>
+          <div class="release-column">
+            <h3 class="release-column-title">Latest Plugins <span class="ao-badge" id="release-plugins-count">0</span></h3>
+            <div class="release-list" id="release-plugins" aria-live="polite" aria-busy="true"></div>
+          </div>
+        </div>
+
+        <details class="release-sources">
+          <summary>Sources</summary>
+          <ul class="release-source-list" id="release-sources"></ul>
+        </details>
+      </section>
+
       <section class="intel-board">
         <article class="ao-card">
           <div class="ao-card-head">
@@ -330,6 +386,7 @@
 <script src="app-shared.js?v=folder-delete-20261117"></script>
 <script src="page-ai-handoff.js?v=1"></script>
 <script type="module" src="src/intelRadar.js?v=2"></script>
+<script type="module" src="src/releaseFeed.js?v=1"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => switchView('platform-watch', document.querySelector('.nav-item.active')));
 </script>
