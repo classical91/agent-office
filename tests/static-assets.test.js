@@ -225,13 +225,13 @@ test('Dev Links places usage dashboards above platform update feeds', () => {
   assert.match(page, /railway\.com\/workspace\/usage/);
 });
 
-test('Dev Links Usage & Billing keeps only its four plan and platform links', () => {
+test('Dev Links Usage & Billing keeps only its five plan and platform links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>Usage &amp; Billing</span>');
   const end = page.indexOf('<span>AI Update</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
-  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 5);
   assert.doesNotMatch(section, /<details/);
   assert.match(section, />Claude Usage</);
   assert.match(section, />Codex Cloud Usage</);
@@ -239,9 +239,11 @@ test('Dev Links Usage & Billing keeps only its four plan and platform links', ()
   assert.match(section, />Railway Usage</);
   assert.match(section, />X API Usage</);
   assert.match(section, /https:\/\/console\.x\.com\/accounts\/2085041362089508864/);
+  assert.match(section, />Google Cloud Billing</);
+  assert.match(section, /https:\/\/console\.cloud\.google\.com\/billing\/01D142-6D7BFD-63FB61/);
 });
 
-test('Dev Links has no separate API Usage section, only the four Usage & Billing links', () => {
+test('Dev Links has no separate API Usage section, only the Usage & Billing links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   assert.doesNotMatch(page, /<span>API Usage<\/span>/);
   assert.equal((page.match(/Usage<\/strong>/g) || []).length, 4);
