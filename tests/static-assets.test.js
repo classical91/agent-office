@@ -221,17 +221,14 @@ test('Dev Links Tokens & Credentials includes GitHub, Railway, and OpenClaw cred
 test('Dev Links places usage dashboards above platform update feeds', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   assert.ok(page.indexOf('Usage &amp; Billing') < page.indexOf('Platform Update Feeds'));
-  assert.match(page, /console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/usage/);
-  assert.match(page, /platform\.openai\.com\/settings\/organization\/usage/);
   assert.match(page, /claude\.ai\/new#settings\/usage/);
-  assert.match(page, /platform\.claude\.com\/claude-code/);
   assert.match(page, /railway\.com\/workspace\/usage/);
 });
 
 test('Dev Links Usage & Billing keeps only its four plan and platform links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>Usage &amp; Billing</span>');
-  const end = page.indexOf('<span>API Usage</span>');
+  const end = page.indexOf('<span>AI Update</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
   assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
@@ -244,18 +241,10 @@ test('Dev Links Usage & Billing keeps only its four plan and platform links', ()
   assert.match(section, /https:\/\/console\.x\.com\/accounts\/2085041362089508864/);
 });
 
-test('Dev Links API Usage holds the Grok, Claude, and ChatGPT API dropdowns', () => {
+test('Dev Links has no separate API Usage section, only the four Usage & Billing links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  const start = page.indexOf('<span>API Usage</span>');
-  const end = page.indexOf('<span>AI Update</span>');
-  assert.ok(start > -1 && start < end);
-  const section = page.slice(start, end);
-  assert.match(section, /<summary>Grok &middot; xAI<\/summary>/);
-  assert.match(section, /<summary>Claude &middot; Anthropic<\/summary>/);
-  assert.match(section, /<summary>ChatGPT &middot; OpenAI<\/summary>/);
-  assert.match(section, /console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/usage/);
-  assert.match(section, /platform\.claude\.com\/usage/);
-  assert.match(section, /platform\.openai\.com\/settings\/organization\/usage/);
+  assert.doesNotMatch(page, /<span>API Usage<\/span>/);
+  assert.equal((page.match(/Usage<\/strong>/g) || []).length, 4);
 });
 
 test('Dev Links #ai-usage opens the Usage & Billing section', () => {
