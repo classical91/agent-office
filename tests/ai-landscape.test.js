@@ -46,7 +46,7 @@ test('the Skills & Plugins group lists the skill and plugin catalogs', () => {
 
 test('the header says when the models last changed, as a UTC timestamp', () => {
   const html = renderPage();
-  const match = html.match(/<div class="ai-notice ai-updated">Models last changed <time datetime="([^"]+)">([^<]+)<\/time><\/div>/);
+  const match = html.match(/<p class="ai-updated">Models last changed <time datetime="([^"]+)">([^<]+)<\/time><\/p>/);
   assert.ok(match, 'no models-last-changed line');
   const [, iso, shown] = match;
   assert.match(iso, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
@@ -54,7 +54,7 @@ test('the header says when the models last changed, as a UTC timestamp', () => {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pad = n => String(n).padStart(2, '0');
   assert.equal(shown, `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}, ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())} UTC`);
-  assert.doesNotMatch(html, /Models and agents change frequently/);
+  assert.doesNotMatch(html, /Models and agents change frequently|Changes often/);
 });
 
 test('the models-last-changed stamp matches the catalog data (run npm run stamp:ai)', () => {
