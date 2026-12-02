@@ -266,3 +266,17 @@ test('Dev Links drops Local Shortcuts and offers a section filter and list view'
   const css = fs.readFileSync(path.join(DIST, 'shared.css'), 'utf8');
   assert.match(css, /\.dev-page\.is-list-view \.dev-link-card/);
 });
+
+test('Dev Links ends with a Service Status dropdown that has its own link', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  const start = page.indexOf('<section class="dev-link-section" id="service-status">');
+  assert.ok(start > -1);
+  // It is the last section on the page.
+  assert.equal(page.indexOf('<section class="dev-link-section"', start + 1), -1);
+  const section = page.slice(start, page.indexOf('</section>', start));
+  assert.match(section, /<details class="dev-update-group" id="status-pages">\s*<summary>Status Pages<\/summary>/);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
+  for (const host of ['status.openai.com', 'status.claude.com', 'status.cloud.google.com', 'status.railway.com']) {
+    assert.ok(section.includes(`href="https://${host}"`), host);
+  }
+});
