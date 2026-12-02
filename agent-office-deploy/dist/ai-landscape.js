@@ -1062,16 +1062,52 @@
     return { name, badge, desc, use, cost, burn, updateLinks };
   }
 
+
   function updateLinksFor(ai, active) {
     const links = (active.updateLinks && active.updateLinks.length) ? active.updateLinks : (ai.updateLinks || []);
     if (!links.length) return "";
     return `
       <div class="ai-update-links" aria-label="Update logs for ${esc(active.name)}">
-        <span>Update logs:</span>
+        <span>Update logs</span>
         ${links.map(link => `<a class="ai-update-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label || "Update log")}</a>`).join("")}
       </div>
     `;
   }
+
+  const COST_MAX = 4;
+  const BURN_MAX = 5;
+
+  // A short monogram for a card's avatar tile: the initials of a multi-word
+  // name, otherwise its first two letters.
+  function monogram(name) {
+    const words = String(name).replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+    const word = words[0] || "?";
+    return word[0].toUpperCase() + (word[1] || "").toLowerCase();
+  }
+
+  // "OpenAI model family" already names OpenAI, so it is not repeated.
+  function companyLine(ai) {
+    return String(ai.kind || "").toLowerCase().includes(String(ai.company).toLowerCase())
+      ? ai.kind
+      : `${ai.company} · ${ai.kind}`;
+  }
+
+  // A tier as a row of filled segments, with its label beside it.
+  function meter(label, value, max) {
+    const filled = Math.max(1, Math.min(max, Math.round(value)));
+    return `<span class="ai-meter" aria-hidden="true">${Array.from({ length: max }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("")}</span><span class="ai-meter-label">${esc(label)}</span>`;
+  }
+
+  const ICONS = {
+    search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+    cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+    list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+    external: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></svg>'
+  };
 
   function esc(value) {
     return String(value ?? "")
@@ -1115,32 +1151,42 @@
     })));
   }
 
+
   function render() {
     const root = document.getElementById("ai-landscape-root");
     if (!root) return;
     const list = filteredAis();
+    const modelCount = ais.reduce((sum, ai) => sum + ai.submodels.length, 0);
     root.innerHTML = `
       <div class="ai-shell">
         <header class="ai-header">
-          <div>
-            <div class="ai-kicker">Agent Office model & agent catalog</div>
+          <div class="ai-header-main">
+            <div class="ai-kicker">Agent Office · Model &amp; agent catalog</div>
             <h1 class="ai-title">AI Models</h1>
+            <p class="ai-subtitle">A working catalog of AI models and agents, grouped by category. Each entry covers what it is best for, its strengths and limits, API access, a relative cost tier, and a link to its update log.</p>
             <p class="ai-updated">Last updated <time datetime="${CATALOG_UPDATED}">${formatCatalogDate(CATALOG_UPDATED)}</time></p>
-            <p class="ai-subtitle">A working catalog of AI models and agents with direct update-log links, grouped by category — chatbots, coding, research, browser, automation, CLI, MCP tools, and skills & plugins. Each card shows what it is best for, its strengths, its limits, whether it has API access, and a relative cost tier. Cost comparison graph is at the bottom.</p>
           </div>
-          <div class="ai-notice-stack">
-            <div class="ai-notice warning">Models and agents change frequently. Treat these as editable catalog entries and refresh provider data before making buying decisions.</div>
-            <div class="ai-notice">Security note: only connect trusted MCP servers and install skills or plugins you have read; review permissions before giving agents file, browser, database, repo, or API access.</div>
-          </div>
+          <dl class="ai-stats">
+            <div class="ai-stat"><dt>Platforms</dt><dd>${ais.length}</dd></div>
+            <div class="ai-stat"><dt>Models</dt><dd>${modelCount}</dd></div>
+            <div class="ai-stat"><dt>Categories</dt><dd>${categoryOrder.length}</dd></div>
+          </dl>
         </header>
 
+        <div class="ai-notices">
+          <div class="ai-notice warning">${ICONS.info}<p><strong>Changes often.</strong> Treat these as editable catalog entries and check provider data before making buying decisions.</p></div>
+          <div class="ai-notice">${ICONS.shield}<p><strong>Security.</strong> Only connect trusted MCP servers and install skills or plugins you have read; review permissions before giving agents file, browser, database, repo, or API access.</p></div>
+        </div>
+
         <section class="ai-toolbar" aria-label="AI Models filters">
-          <input id="ai-search" class="ai-search" value="${esc(state.query)}" placeholder="Search agents, models, cost, API, or use cases" />
+          <label class="ai-search-wrap">
+            ${ICONS.search}
+            <input id="ai-search" class="ai-search" type="search" value="${esc(state.query)}" placeholder="Search models, agents, cost, API, or use cases" aria-label="Search the catalog" />
+          </label>
           <div class="ai-view-toggle" role="group" aria-label="Layout">
-            <span class="ai-view-label">View</span>
-            ${["cards", "list"].map(view => `<button class="ai-pill ${state.view === view ? "active" : ""}" data-view="${view}" type="button" aria-pressed="${state.view === view ? "true" : "false"}">${view === "cards" ? "Cards" : "List"}</button>`).join("")}
+            ${["cards", "list"].map(view => `<button class="ai-seg ${state.view === view ? "active" : ""}" data-view="${view}" type="button" aria-pressed="${state.view === view ? "true" : "false"}">${ICONS[view]}<span>${view === "cards" ? "Cards" : "List"}</span></button>`).join("")}
           </div>
-          <div class="ai-filter-row">${categoryFilters.map(cat => pill("category", cat, state.category === cat)).join("")}</div>
+          <div class="ai-filter-row" role="group" aria-label="Category">${categoryFilters.map(cat => pill("category", cat, state.category === cat)).join("")}</div>
         </section>
 
         ${state.view === "list" ? listSection(list) : categoryGroupsSection(list)}
@@ -1153,27 +1199,31 @@
     rendered = true;
   }
 
+
   function pill(type, value, active) {
-    return `<button class="ai-pill ${active ? "active" : ""}" data-${type}="${esc(value)}" type="button" aria-pressed="${active ? "true" : "false"}">${esc(value)}</button>`;
+    const count = type === "category" ? (value === "All" ? ais.length : ais.filter(ai => ai.group === value).length) : null;
+    return `<button class="ai-pill ${active ? "active" : ""}" data-${type}="${esc(value)}" type="button" aria-pressed="${active ? "true" : "false"}">${esc(value)}${count === null ? "" : `<span class="ai-pill-count">${count}</span>`}</button>`;
   }
+
 
   function categoryGroupsSection(list) {
     const groupsToShow = categoryOrder.filter(cat => list.some(ai => ai.group === cat));
-    if (!groupsToShow.length) {
-      return `<section class="ai-section"><p class="ai-section-copy">No agents match the current search.</p></section>`;
-    }
+    if (!groupsToShow.length) return emptyState();
     return groupsToShow.map(cat => categoryGroup(cat, list.filter(ai => ai.group === cat))).join("");
   }
+
+  function emptyState() {
+    return `<section class="ai-section ai-empty"><p class="ai-empty-title">No matches</p><p class="ai-section-copy">Nothing in the catalog matches the current search and category.</p></section>`;
+  }
+
 
   // One row per model, across every platform that passes the filters.
   function listSection(list) {
     const rows = categoryOrder.flatMap(cat => list.filter(ai => ai.group === cat).flatMap(ai => ai.submodels.map(m => ({ ai, m }))));
-    if (!rows.length) {
-      return `<section class="ai-section"><p class="ai-section-copy">No agents match the current search.</p></section>`;
-    }
+    if (!rows.length) return emptyState();
     return `
       <section class="ai-section ai-list-section">
-        <p class="ai-section-copy">${rows.length} model${rows.length === 1 ? "" : "s"} across ${list.length} platform${list.length === 1 ? "" : "s"}.</p>
+        <p class="ai-result-count">${rows.length} model${rows.length === 1 ? "" : "s"} across ${list.length} platform${list.length === 1 ? "" : "s"}</p>
         <div class="ai-list-scroll">
           <table class="ai-list">
             <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th><th>Best for</th></tr></thead>
@@ -1181,10 +1231,10 @@
               <tr data-list-row="${esc(m.name)}">
                 <td class="ai-list-model" title="${esc(m.desc)}">${esc(m.name)}</td>
                 <td>${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
-                <td>${esc(ai.group)}</td>
+                <td class="ai-list-cat">${esc(ai.group)}</td>
                 <td><span class="ai-tag">${esc(m.badge)}</span></td>
-                <td>${esc(m.cost)}</td>
-                <td>${esc(m.burn)}</td>
+                <td class="ai-list-tier">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
+                <td class="ai-list-tier">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
                 <td class="ai-list-use">${esc(m.use)}</td>
               </tr>`).join("")}
             </tbody>
@@ -1194,19 +1244,18 @@
     `;
   }
 
+
   function categoryGroup(cat, items) {
     const collapsed = state.collapsedGroups.has(cat);
     return `
       <section class="ai-cat-group ${collapsed ? "collapsed" : ""}" data-cat-group="${esc(cat)}">
         <button class="ai-cat-head" type="button" data-toggle-group="${esc(cat)}" aria-expanded="${collapsed ? "false" : "true"}">
-          <div>
+          <span class="ai-chevron">${ICONS.chevron}</span>
+          <div class="ai-cat-text">
             <h2 class="ai-cat-title">${esc(cat)}</h2>
             <p class="ai-cat-copy">${esc(categoryCopy[cat] || "")}</p>
           </div>
-          <div class="ai-cat-meta">
-            <span class="ai-count">${items.length} card${items.length === 1 ? "" : "s"}</span>
-            <span class="ai-chevron">▾</span>
-          </div>
+          <span class="ai-count">${items.length} ${items.length === 1 ? "entry" : "entries"}</span>
         </button>
         <div class="ai-cat-body">
           <div class="ai-grid">${items.map(aiCard).join("")}</div>
@@ -1215,46 +1264,53 @@
     `;
   }
 
+
   function aiCard(ai) {
     const open = state.openCards.has(ai.name);
     const activeName = state.activeModels[ai.name] || ai.submodels[0].name;
     const active = ai.submodels.find(m => m.name === activeName) || ai.submodels[0];
     const hasTabs = ai.submodels.length > 1;
+    const count = ai.submodels.length;
     return `
       <article class="ai-card ${open ? "open" : ""}${open && state.justOpened === ai.name ? " ai-just-opened" : ""}" data-ai-card="${esc(ai.name)}">
         <button class="ai-card-button" type="button" data-toggle-card="${esc(ai.name)}" aria-expanded="${open ? "true" : "false"}">
           <div class="ai-card-top">
-            <div>
-              <div class="ai-company">${esc(ai.company)}</div>
+            <span class="ai-avatar" aria-hidden="true">${esc(monogram(ai.name))}</span>
+            <div class="ai-card-id">
               <div class="ai-name">${esc(ai.name)}</div>
+              <div class="ai-company">${esc(companyLine(ai))}</div>
             </div>
-            <div class="ai-category">${esc(ai.kind)}</div>
+            <span class="ai-card-toggle" aria-hidden="true">${ICONS.chevron}</span>
           </div>
           <p class="ai-desc">${esc(ai.bestFor)}</p>
           <div class="ai-tags">
             <span class="ai-tag ai-tag-api">API: ${esc(ai.api)}</span>
             ${ai.strengths.map(tag => `<span class="ai-tag">${esc(tag)}</span>`).join("")}
           </div>
+          <div class="ai-card-foot">
+            <span>${count} model${count === 1 ? "" : "s"}</span>
+            <span class="ai-card-cta">${open ? "Hide details" : "View details"}</span>
+          </div>
         </button>
         <div class="ai-card-links">${updateLinksFor(ai, active)}</div>
         <div class="ai-card-body">
-          ${hasTabs ? `<div class="ai-model-tabs">${ai.submodels.map(m => `<button class="ai-pill ${m.name === active.name ? "active" : ""}" data-model-ai="${esc(ai.name)}" data-model-name="${esc(m.name)}" type="button" aria-pressed="${m.name === active.name ? "true" : "false"}">${esc(m.name)}</button>`).join("")}</div>` : ""}
+          ${hasTabs ? `<div class="ai-model-tabs" role="group" aria-label="${esc(ai.name)} models">${ai.submodels.map(m => `<button class="ai-model-tab ${m.name === active.name ? "active" : ""}" data-model-ai="${esc(ai.name)}" data-model-name="${esc(m.name)}" type="button" aria-pressed="${m.name === active.name ? "true" : "false"}">${esc(m.name)}</button>`).join("")}</div>` : ""}
           <div class="ai-model-detail">
-            <div class="ai-model-title"><span>${esc(active.name)}</span><span>${esc(active.badge)}</span></div>
+            <div class="ai-model-title"><span>${esc(active.name)}</span><span class="ai-model-badge">${esc(active.badge)}</span></div>
             <p class="ai-model-copy">${esc(active.desc)}</p>
             <div class="ai-metrics">
-              <div class="ai-metric"><span>Token Cost</span><strong>${esc(active.cost)}</strong></div>
-              <div class="ai-metric"><span>API Burn</span><strong>${esc(active.burn)}</strong></div>
+              <div class="ai-metric"><span>Token cost</span><div class="ai-metric-value">${meter(active.cost, costMap[active.cost] || 3, COST_MAX)}</div></div>
+              <div class="ai-metric"><span>API burn</span><div class="ai-metric-value">${meter(active.burn, burnMap[active.burn] || 3, BURN_MAX)}</div></div>
             </div>
-            <p class="ai-model-copy"><strong style="color:#c7d2fe;">Use case:</strong> ${esc(active.use)}</p>
+            <p class="ai-model-use"><span>Use case</span>${esc(active.use)}</p>
           </div>
-          <div class="ai-facts">
-            <div class="ai-metric"><span>API access</span><strong>${esc(ai.api)}</strong></div>
-            <div class="ai-metric"><span>Limits</span><strong>${esc(ai.limits)}</strong></div>
-          </div>
-          ${ai.website ? `<a class="ai-card-link" href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">Open website</a>` : ""}
-          <p class="ai-model-copy ai-api-note">${esc(ai.apiNote)}</p>
+          <dl class="ai-facts">
+            <div><dt>API access</dt><dd>${esc(ai.api)}<span class="ai-api-note">${esc(ai.apiNote)}</span></dd></div>
+            <div><dt>Limits</dt><dd>${esc(ai.limits)}</dd></div>
+          </dl>
+          <div class="ai-use-head">General use cases</div>
           <ul class="ai-use-list">${ai.generalUseCases.map(use => `<li>${esc(use)}</li>`).join("")}</ul>
+          ${ai.website ? `<a class="ai-card-link" href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">Open website ${ICONS.external}</a>` : ""}
         </div>
       </article>
     `;
@@ -1274,13 +1330,19 @@
       ["Low-cost open model", "DeepSeek / Qwen", "Mistral / Llama"]
     ];
     return `
-      <section class="ai-section ai-panel" style="padding:18px;">
-        <h2 class="ai-section-title">Quick recommendation matrix</h2>
-        <p class="ai-section-copy">Fastest way to see what to reach for by job.</p>
-        <table class="ai-matrix">
-          <thead><tr><th>Need</th><th>Best pick</th><th>Strong alt</th></tr></thead>
-          <tbody>${rows.map(row => `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td></tr>`).join("")}</tbody>
-        </table>
+      <section class="ai-section">
+        <div class="ai-section-head">
+          <div>
+            <h2 class="ai-section-title">Quick recommendation matrix</h2>
+            <p class="ai-section-copy">What to reach for, by job.</p>
+          </div>
+        </div>
+        <div class="ai-panel ai-matrix-wrap">
+          <table class="ai-matrix">
+            <thead><tr><th>Need</th><th>Best pick</th><th>Strong alternative</th></tr></thead>
+            <tbody>${rows.map(row => `<tr><td class="ai-matrix-need">${esc(row[0])}</td><td class="ai-matrix-pick">${esc(row[1])}</td><td class="ai-matrix-alt">${esc(row[2])}</td></tr>`).join("")}</tbody>
+          </table>
+        </div>
       </section>
     `;
   }
@@ -1305,18 +1367,25 @@
       const flip = `${left > 55 ? " ai-dot-flip-x" : ""}${bottom > 65 ? " ai-dot-flip-y" : ""}`;
       return `<span class="ai-dot${flip}" tabindex="0" role="img" aria-label="${esc(label)}" style="left:${left.toFixed(2)}%; bottom:${bottom.toFixed(2)}%;" data-label="${esc(label)}"></span>`;
     })).join("");
+    const xTicks = ["Very low", "Low", "Medium", "High"];
+    const yTicks = ["Very light", "Light", "Moderate", "Heavy", "Very heavy"];
     return `
       <section class="ai-section">
         <div class="ai-section-head">
           <div>
-            <h2 class="ai-section-title">API cost comparison — cost vs API burn</h2>
-            <p class="ai-section-copy">Each dot is a model or agent. Bottom-left is cheaper and lighter; top-right is expensive and heavy. Relative tiers, not exact billing quotes. Filtered by: ${esc(state.category)}</p>
+            <h2 class="ai-section-title">API cost comparison</h2>
+            <p class="ai-section-copy">Token cost against API burn for each model. Bottom-left is cheaper and lighter; top-right is expensive and heavy. Relative tiers, not billing quotes.</p>
           </div>
+          <span class="ai-count">${esc(state.category === "All" ? "All categories" : state.category)} · ${points.length} model${points.length === 1 ? "" : "s"}</span>
         </div>
-        <div class="ai-chart-frame">
-          <span class="ai-axis ai-axis-y">API burn →</span>
-          <div class="ai-chart" role="group" aria-label="Cost versus API burn scatter plot">${dots}</div>
-          <span class="ai-axis ai-axis-x">Token cost →</span>
+        <div class="ai-panel ai-chart-panel">
+          <div class="ai-chart-frame">
+            <span class="ai-axis ai-axis-y">API burn</span>
+            <div class="ai-ticks-y" aria-hidden="true">${yTicks.map((t, i) => `<span style="bottom:${((i + 0.5) / 5 * 100).toFixed(1)}%">${t}</span>`).join("")}</div>
+            <div class="ai-chart" role="group" aria-label="Cost versus API burn scatter plot">${dots}</div>
+            <div class="ai-ticks-x" aria-hidden="true">${xTicks.map((t, i) => `<span style="left:${((i + 0.5) / 4 * 100).toFixed(1)}%">${t}</span>`).join("")}</div>
+            <span class="ai-axis ai-axis-x">Token cost</span>
+          </div>
         </div>
       </section>
     `;
