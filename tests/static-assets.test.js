@@ -204,9 +204,9 @@ test('Dev Links Platform Consoles includes the requested consoles', () => {
   assert.match(page, />Google Cloud Console</);
 });
 
-test('Dev Links Tokens & Credentials includes GitHub, Railway, and OpenClaw credentials', () => {
+test('Dev Links API/Token Services includes credentials and API key pages', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  const start = page.indexOf('<span>Tokens &amp; Credentials</span>');
+  const start = page.indexOf('<span>API/Token Services</span>');
   const end = page.indexOf('<span>Platform Update Feeds</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
@@ -216,6 +216,14 @@ test('Dev Links Tokens & Credentials includes GitHub, Railway, and OpenClaw cred
   assert.match(section, />Railway Tokens</);
   assert.match(section, /http:\/\/127\.0\.0\.1:18789\/settings\/secrets/);
   assert.match(section, />OpenClaw Secrets</);
+  assert.doesNotMatch(page, /Tokens &amp; Credentials/);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 9);
+  assert.match(section, /https:\/\/chart-img\.com\//);
+  assert.match(section, /https:\/\/console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/api-keys/);
+  assert.match(section, /https:\/\/platform\.openai\.com\/api-keys/);
+  assert.match(section, /https:\/\/railway\.com\/account\/tokens/);
+  assert.match(section, /https:\/\/platform\.claude\.com\/settings\/keys/);
+  assert.match(section, /https:\/\/cloud\.google\.com\/apis\?hl=en/);
 });
 
 test('Dev Links places usage dashboards above platform update feeds', () => {
