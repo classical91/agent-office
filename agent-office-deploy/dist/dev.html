@@ -690,7 +690,6 @@ switchView('dev', document.querySelector('.nav-item.active'));
     section.classList.toggle('is-collapsed', collapsed);
     if (heading) heading.setAttribute('aria-expanded', String(!collapsed));
     if (toggle) {
-      toggle.textContent = collapsed ? '+' : '-';
       toggle.setAttribute('title', collapsed ? 'Expand section' : 'Collapse section');
       toggle.setAttribute('aria-label', collapsed ? 'Expand section' : 'Collapse section');
     }
@@ -709,7 +708,7 @@ switchView('dev', document.querySelector('.nav-item.active'));
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'dev-open-all';
-    button.textContent = 'Open all websites';
+    button.textContent = 'Open all';
     button.setAttribute('aria-label', 'Open all websites for ' + label + ' in new tabs');
     button.title = 'Open every website for ' + label + ' in new tabs. Allow pop-ups for this site if needed.';
     button.addEventListener('click', function(e){
@@ -737,7 +736,16 @@ switchView('dev', document.querySelector('.nav-item.active'));
       var toggle = document.createElement('span');
       toggle.className = 'dev-section-toggle';
       toggle.setAttribute('aria-hidden', 'true');
-      heading.appendChild(toggle);
+      heading.insertBefore(toggle, heading.firstChild);
+      // A count beside the title, so a collapsed row still says what it holds.
+      if (titleEl) {
+        var sectionCount = document.createElement('span');
+        sectionCount.className = 'dev-section-count';
+        var n = section.querySelectorAll('.dev-link-card').length;
+        sectionCount.textContent = n;
+        sectionCount.setAttribute('aria-label', n + ' links');
+        titleEl.parentNode.insertBefore(sectionCount, titleEl.nextSibling);
+      }
       heading.setAttribute('role', 'button');
       heading.setAttribute('tabindex', '0');
       heading.setAttribute('aria-expanded', 'true');
@@ -774,7 +782,10 @@ switchView('dev', document.querySelector('.nav-item.active'));
       count.textContent = el.querySelectorAll('.dev-link-card').length;
       count.setAttribute('aria-label', count.textContent + ' links');
       summary.insertBefore(count, summary.firstChild.nextSibling);
-      summary.appendChild(createOpenAll(el, platform));
+      // Inside a menu the button is the arrow alone; the name gets the room.
+      var groupOpenAll = createOpenAll(el, platform);
+      groupOpenAll.classList.add('dev-open-all--icon');
+      summary.appendChild(groupOpenAll);
       el.addEventListener('toggle', function(){
         if (el.open && !flat) closeGroups(el);
       });
