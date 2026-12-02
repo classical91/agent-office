@@ -78,4 +78,4 @@ async function handleNewsBatchIntegration({ req, res, pathname, storage, readJso
   return true;
 }
 
-module.exports = { handleNewsBatchIntegration, isNewsGoal, contentFor, receipt };
+module.exports = { handleNewsBatchIntegration, isNewsGoal, contentFor, receipt, specFor };

@@ -61,6 +61,99 @@ The 3D office is intended to be an operational view of that system, not a decora
 - **Settings** — app-level configuration.
 - **YouTube packaging** — one command that turns a video idea, or a Studio Director handoff packet, into a complete YouTube package: titles, thumbnail concepts, description, pinned comment, Shorts cutdowns, longform chapters, and a review checklist. Deterministic and offline. This is the workflow the YouTube Claw agent runs. See [YouTube packaging](#youtube-packaging-youtube-claw).
 
+## Workflow verification (shadow mode)
+
+An agent saying "completed" is a report, not a result. Workflow verification
+records each completion as an **execution receipt** and checks it against the
+authoritative source, read-only, keeping three states apart: what was
+**reported**, what was independently **verified**, and whether it was
+**delivered**. Verification is `pending`, `verified`, `failed` (the source
+contradicts the report) or `unverified` (no evidence, no adapter, no
+credential, or the source stayed unavailable). Missing evidence is never
+success; missing access is never failure. Mission Control shows it under
+**Workflow verification**; a Mission Control goal on the Mission Board shows its
+latest verification state.
+
+It is an observer. It never changes a goal, re-runs an agent, or retries a
+publish, trade or deployment; Penny keeps every decision about retrying,
+escalating or asking Jason. It has no timer: checks run when a receipt
+arrives, on the relay heartbeat, once at boot, and on **Re-check**. Retries
+back off from 1 minute to 1 hour and give up as `unverified` after 10 checks.
+
+| Module | Role |
+| --- | --- |
+| `repository-registry.js` | Allowlist of repositories, agents, workflows, required CI checks and dependencies. Adding a repository is one entry. |
+| `execution-receipts.js` | Receipt schema, intake validation, file and PostgreSQL stores (`execution_receipts`, append-only `execution_receipt_events`). |
+| `workflow-verification.js` | Deterministic rules: GitHub PR/merge + CI, FarmBot read-back + payload re-hash. |
+| `verification-adapters/` | `github.js`, `farmbot.js` over `http.js`, which can only send GET to allowlisted HTTPS hosts, with timeouts, no redirects and size caps. |
+| `workflow-reconciliation.js` | Intake, receipts from Penny's completions, leased sweep, retention, routes. |
+
+**Configuration** (server-side only):
+
+| Variable | Meaning |
+| --- | --- |
+| `WORKFLOW_VERIFICATION` | `off` (default) or `shadow`. |
+| `GITHUB_VERIFY_TOKEN` | Fine-grained, read-only GitHub token: Pull requests, Checks, Commit statuses, Contents — read only, on the registered repositories. |
+| `FARMBOT_NEWS_API_URL`, `FARMBOT_NEWS_READER_TOKEN` | FarmBot API origin and its separate `NEWS_BATCH_READER_TOKEN` (GET only; FarmBot refuses it on every write). |
+| `VERIFICATION_RETENTION_DAYS` | Settled receipts kept this long (default 180). Pending work is never pruned. |
+
+**Routes.** `POST /api/verification/receipts` (relay, `X-Gateway-Token`)
+submits a receipt; `GET /api/verification[?goal_id=]`,
+`GET /api/verification/receipts/:id` and
+`POST /api/verification/receipts/:id/recheck` need the owner's session. No
+route sets a verification result.
+
+**Receipt contract** (schema version 1). `idempotency_key` is unique: the same
+key and content returns the existing receipt (200), different content is 409.
+
+```json
+{
+  "schema_version": 1,
+  "idempotency_key": "goal-001-build",
+  "goal_id": "goal-001",
+  "run_id": "run-001",
+  "workflow": "github-pull-request",
+  "repository": "classical91/farm-bot",
+  "agent": "codex",
+  "reported_status": "completed",
+  "delivery_status": "unknown",
+  "evidence": { "pull_request": 123, "commit_sha": "abc1234" },
+  "telemetry": { "provider": "openai", "input_tokens": 1200, "output_tokens": 300 }
+}
+```
+
+Workflows: `github-pull-request` (PR in the registered repo, reported commit in
+it, CI passed; merge not required), `github-merge` (also merged),
+`farmbot-news-batch` (`batch_id` or `client_batch_id`, `revision`,
+`payload_hash`), `goal-report`, and planned `deployment`, `paper-trade`,
+`newsroom-refresh`, `video-render`, `youtube-publish` (accepted, shown as
+unverified). CI: a repository's `required_checks` must each succeed — skipped
+does not pass; with none listed, every check on the head commit must pass and
+at least one must succeed. Costs appear only from reported telemetry and are
+otherwise shown as unknown.
+
+When Penny marks a goal completed, a receipt is created with the key
+`goal:<id>:attempt:<n>`. News goals use FarmClaw's structured result and the
+`clientBatchId` the request named. Other goals may include a receipt as a
+fenced `json` block (or the whole result) with a `workflow`; without one the
+receipt is a `goal-report` and stays unverified.
+
+**Rollout.** Deploy with the flag `off`: the two tables are created on boot
+(additive, `IF NOT EXISTS`; no change to existing tables). Set the read
+credentials, then `WORKFLOW_VERIFICATION=shadow`, and compare receipts with
+reality for a while. **Rollback:** set the flag back to `off` — intake stops,
+the panel says so, and Penny's flow is untouched either way. The tables can
+be dropped (`DROP TABLE execution_receipt_events, execution_receipts`) if the
+feature is abandoned.
+
+**Roadmap.** Next adapters, each read-only: TraderClaw (`paper-trade`, from
+the authoritative journal), Market Dashboard (`newsroom-refresh`, stored batch
+with sources), YouTube Claw (`video-render` artifact validation and
+`youtube-publish` visibility), then `deployment` against Railway. After that,
+Penny notifications for failed receipts and reliability analytics (verified
+completion rate, first-attempt success, report-to-evidence mismatch) once
+enough history exists.
+
 ## Tech stack
 
 - Multi-page HTML/JS/CSS frontend: every nav item is its own static HTML page sharing one CSS file and one JS bundle (no framework, no build step)
