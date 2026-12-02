@@ -22,6 +22,7 @@ const workScheduleReader = require('./work-schedule-reader.js');
 const sharebotNewsroom = require('./sharebot-newsroom.js');
 const happyHour = require('./happy-hour.js');
 const workflowDashboard = require('./workflow-dashboard.js');
+const { isServableStaticPath } = require('./static-files.js');
 const intelRadarWatch = require('./intel-radar-watch.js').createWatchlist();
 const releaseFeed = require('./intel-radar-watch.js').createReleaseFeed();
 
@@ -2961,6 +2962,17 @@ const MIME_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
 };
 
 // A URL is a page if it names no file extension, or names an .html one. Those
@@ -2978,12 +2990,18 @@ async function handleStatic(req, res, pathname) {
     : decodeURIComponent(pathname).replace(/^\/+/, '');
   const filePath = path.normalize(path.join(__dirname, relativePath));
 
-  if (!filePath.startsWith(__dirname)) {
+  if (filePath !== __dirname && !filePath.startsWith(__dirname + path.sep)) {
     sendJson(res, 403, { error: 'Forbidden' });
     return;
   }
 
   try {
+    // dist/ holds the server's own modules and, without DATABASE_URL, its data
+    // files too. Only page assets are served; anything else is answered as if
+    // it were not there (see static-files.js).
+    if (!isServableStaticPath(path.relative(__dirname, filePath))) {
+      throw Object.assign(new Error('Not a static asset'), { code: 'ENOENT' });
+    }
     const data = await fs.readFile(filePath);
 
     // Static assets carried no cache headers at all, so browsers fell back to
