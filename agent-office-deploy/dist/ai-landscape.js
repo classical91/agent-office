@@ -1055,14 +1055,19 @@
     "Skills & Plugins": "Reusable skills, plugins, and extensions that teach agents a workflow or bundle their tools, and the marketplaces to find them."
   };
 
-  // Change this whenever the catalog entries are edited. It is shown at the top
-  // of the page so a reader can tell how fresh the catalog is.
-  const CATALOG_UPDATED = "2026-12-02";
+  // When the model data in the `ais` array above last changed (UTC). Do not
+  // edit by hand: run `npm run stamp:ai` after changing any catalog entry. It
+  // compares CATALOG_FINGERPRINT with the array and moves the time only when the
+  // models changed, so a page load or redeploy never refreshes it.
+  const CATALOG_UPDATED = "2026-12-02T02:25:14Z";
+  const CATALOG_FINGERPRINT = "c778b474c2055070";
 
-  function formatCatalogDate(iso) {
-    const [y, m, d] = iso.split("-").map(Number);
+  // "2 Dec 2026, 01:20 UTC" — formatted in UTC so every reader sees the same stamp.
+  function formatCatalogStamp(iso) {
+    const t = new Date(iso);
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    return `${d} ${months[m - 1]} ${y}`;
+    const pad = n => String(n).padStart(2, "0");
+    return `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}, ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())} UTC`;
   }
 
   const costMap = { "Very low": 1, "Free / open": 1, "Low": 2, "Open weights": 2, "Medium": 3, "High": 4, "Subscription / tiered": 3, "Bundled / enterprise": 3, "Enterprise variable": 3 };
@@ -1183,7 +1188,7 @@
             <div class="ai-kicker">Agent Office · Model &amp; agent catalog</div>
             <h1 class="ai-title">AI Models</h1>
             <p class="ai-subtitle">A working catalog of AI models and agents, grouped by category. Each entry covers what it is best for, its strengths and limits, API access, a relative cost tier, and a link to its update log.</p>
-            <p class="ai-updated">Last updated <time datetime="${CATALOG_UPDATED}">${formatCatalogDate(CATALOG_UPDATED)}</time></p>
+            <p class="ai-updated">Models last changed <time datetime="${CATALOG_UPDATED}">${formatCatalogStamp(CATALOG_UPDATED)}</time></p>
           </div>
           <dl class="ai-stats">
             <div class="ai-stat"><dt>Platforms</dt><dd>${ais.length}</dd></div>
@@ -1193,7 +1198,6 @@
         </header>
 
         <div class="ai-notices">
-          <div class="ai-notice warning">${ICONS.info}<p><strong>Changes often.</strong> Treat these as editable catalog entries and check provider data before making buying decisions.</p></div>
           <div class="ai-notice">${ICONS.shield}<p><strong>Security.</strong> Only connect trusted MCP servers and install skills or plugins you have read; review permissions before giving agents file, browser, database, repo, or API access.</p></div>
         </div>
 
