@@ -3916,15 +3916,30 @@
 .dev-link-card[hidden],
 .dev-search-empty[hidden] { display: none; }
 
+/* Each section is one bordered panel: a slim accordion row on top, its links
+   inside. Collapsed, the page reads as a tidy menu of rows. */
 .dev-link-section {
-  margin-top: 26px;
+  margin-top: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  transition: border-color .16s ease, background .16s ease;
 }
+
+.dev-link-section:not(.is-collapsed) {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+}
+
+/* .dev-page is a flex column with a roomy gap; the rows sit closer than
+   that so the collapsed list reads as one menu. */
+.dev-link-section + .dev-link-section { margin-top: calc(8px - var(--space-4)); }
 
 .dev-section-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
+  gap: 12px;
+  padding: 4px 10px 4px 4px;
 }
 
 .dev-section-header .dev-section-heading {
@@ -3935,10 +3950,11 @@
 
 .dev-section-heading {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 8px;
   color: var(--text);
   cursor: pointer;
   user-select: none;
@@ -3946,41 +3962,75 @@
 
 .dev-section-heading:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 6px;
+  outline-offset: -2px;
 }
 
-.dev-section-heading > span:first-child {
-  font-size: 15px;
-  font-weight: 800;
+.dev-section-heading > span:not([class]) {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: 0;
 }
 
 .dev-section-heading small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.4;
-  text-align: right;
 }
 
+.dev-section-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dev-link-section:not(.is-collapsed) .dev-section-count {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+/* A chevron that turns down when the section is open. */
 .dev-section-toggle {
   flex-shrink: 0;
-  min-width: 28px;
-  height: 28px;
+  width: 16px;
+  height: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 6px;
   color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  transition: transform .16s ease, color .16s ease;
 }
 
-.dev-section-heading:hover .dev-section-toggle {
-  border-color: var(--accent);
-  color: var(--text);
+.dev-section-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.dev-link-section:not(.is-collapsed) .dev-section-toggle {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.dev-section-heading:hover .dev-section-toggle { color: var(--text); }
+
+.dev-link-section > .dev-link-grid,
+.dev-link-section > .dev-update-groups {
+  padding: 4px 14px 14px;
 }
 
 .dev-link-section.is-collapsed .dev-link-grid,
@@ -4048,19 +4098,39 @@
 .dev-open-all {
   margin-left: auto;
   flex-shrink: 0;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
+  background: transparent;
+  color: var(--muted);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  transition: color .16s ease, border-color .16s ease, background .16s ease;
 }
 
-.dev-open-all:hover { border-color: var(--accent); }
+.dev-open-all::after { content: ' ↗'; }
+
+.dev-open-all--icon {
+  width: 30px;
+  padding: 0;
+  font-size: 0;
+}
+
+.dev-open-all--icon::after {
+  content: '↗';
+  font-size: 13px;
+}
+
+.dev-update-group summary { white-space: nowrap; }
+
+.dev-open-all:hover {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
 .dev-open-all:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -4124,12 +4194,12 @@
 }
 
 .dev-link-card {
-  min-height: 118px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 16px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
@@ -4252,27 +4322,11 @@
 
   .dev-page.is-list-view .dev-link-card strong { flex-basis: auto; }
 
-  .dev-section-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  /* Phones keep the one-line row; the subtitle gives way to the title. */
+  .dev-section-heading small { display: none; }
 
-  .dev-section-header .dev-section-heading {
-    flex-basis: 100%;
-  }
-
-  .dev-section-header > .dev-open-all { margin-left: 0; }
-
-  .dev-section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .dev-section-heading small {
-    text-align: left;
-  }
+  .dev-link-section > .dev-link-grid,
+  .dev-link-section > .dev-update-groups { padding: 4px 10px 10px; }
 
   .dev-link-grid {
     grid-template-columns: 1fr;
