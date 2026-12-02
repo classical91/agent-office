@@ -264,3 +264,11 @@ test('Dev Links drops Local Shortcuts and offers a section filter and list view'
   const css = fs.readFileSync(path.join(DIST, 'shared.css'), 'utf8');
   assert.match(css, /\.dev-page\.is-list-view \.dev-link-card/);
 });
+
+test('Sidebar has its own Usage & Billing link that opens the Dev Links section', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  assert.match(page, /<a class="nav-item" href="\/dev\.html#ai-usage"[^>]*><span class="nav-item-label">Usage &amp; Billing<\/span><\/a>/);
+  const shared = fs.readFileSync(path.join(DIST, 'app-shared.js'), 'utf8');
+  assert.match(shared, /target\.path === '\/dev\.html'\) return \(target\.hash === '#ai-usage'\)/);
+  assert.match(shared, /addEventListener\('hashchange', markActiveNav\)/);
+});
