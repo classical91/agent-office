@@ -233,13 +233,13 @@ test('Dev Links places usage dashboards above platform update feeds', () => {
   assert.match(page, /railway\.com\/workspace\/usage/);
 });
 
-test('Dev Links Usage & Billing keeps only its four plan and platform links', () => {
+test('Dev Links Usage & Billing keeps only its five plan and platform links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>Usage &amp; Billing</span>');
   const end = page.indexOf('<span>AI Update</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
-  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 5);
   assert.doesNotMatch(section, /<details/);
   assert.match(section, />Claude Usage</);
   assert.match(section, />Codex Cloud Usage</);
@@ -247,9 +247,11 @@ test('Dev Links Usage & Billing keeps only its four plan and platform links', ()
   assert.match(section, />Railway Usage</);
   assert.match(section, />X API Usage</);
   assert.match(section, /https:\/\/console\.x\.com\/accounts\/2085041362089508864/);
+  assert.match(section, />Google Cloud Billing</);
+  assert.match(section, /https:\/\/console\.cloud\.google\.com\/billing\/01D142-6D7BFD-63FB61/);
 });
 
-test('Dev Links has no separate API Usage section, only the four Usage & Billing links', () => {
+test('Dev Links has no separate API Usage section, only the Usage & Billing links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   assert.doesNotMatch(page, /<span>API Usage<\/span>/);
   assert.equal((page.match(/Usage<\/strong>/g) || []).length, 4);
@@ -271,4 +273,26 @@ test('Dev Links drops Local Shortcuts and offers a section filter and list view'
   assert.match(page, /data-dev-view="list"/);
   const css = fs.readFileSync(path.join(DIST, 'shared.css'), 'utf8');
   assert.match(css, /\.dev-page\.is-list-view \.dev-link-card/);
+});
+
+test('Dev Links ends with a Service Status dropdown that has its own link', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  const start = page.indexOf('<section class="dev-link-section" id="service-status">');
+  assert.ok(start > -1);
+  // It is the last section on the page.
+  assert.equal(page.indexOf('<section class="dev-link-section"', start + 1), -1);
+  const section = page.slice(start, page.indexOf('</section>', start));
+  assert.match(section, /<details class="dev-update-group" id="status-pages">\s*<summary>Status Pages<\/summary>/);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
+  for (const host of ['status.openai.com', 'status.claude.com', 'status.cloud.google.com', 'status.railway.com']) {
+    assert.ok(section.includes(`href="https://${host}"`), host);
+  }
+});
+
+test('Sidebar has its own Usage & Billing link that opens the Dev Links section', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  assert.match(page, /<a class="nav-item" href="\/dev\.html#ai-usage"[^>]*><span class="nav-item-label">Usage &amp; Billing<\/span><\/a>/);
+  const shared = fs.readFileSync(path.join(DIST, 'app-shared.js'), 'utf8');
+  assert.match(shared, /target\.path === '\/dev\.html'\) return \(target\.hash === '#ai-usage'\)/);
+  assert.match(shared, /addEventListener\('hashchange', markActiveNav\)/);
 });
