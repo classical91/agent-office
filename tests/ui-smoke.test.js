@@ -34,6 +34,7 @@ const SERVER_PATH = path.join(DIST, 'server.js');
 // The Office is behind a password whenever one is configured, and these tests
 // want the locked path exercised rather than skipped.
 const PASSPHRASE = 'smoke-passphrase';
+const SMOKE_GATEWAY_TOKEN = 'ui-smoke-gateway-token';
 
 // Two subjects and an iOS drop: enough for a folder wall, a folder with more
 // than one note in it, and the Fix Queue lane that is deliberately not foldered.
@@ -77,8 +78,14 @@ function startServer() {
       STREAKS_FILE: path.join(scratch, 'streaks.json'),
       STREAK_DAYS_FILE: path.join(scratch, 'streak-days.json'),
       VISITS_FILE: path.join(scratch, 'visits.json'),
+      EXECUTION_RECEIPTS_FILE: path.join(scratch, 'execution-receipts.json'),
+      // Verification in shadow mode with no read credentials: receipts are
+      // recorded and shown, and nothing is fetched from GitHub or FarmBot.
+      WORKFLOW_VERIFICATION: 'shadow',
+      GATEWAY_TOKEN: SMOKE_GATEWAY_TOKEN,
     };
-    ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].forEach(key => { delete environment[key]; });
+    ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GITHUB_VERIFY_TOKEN', 'FARMBOT_NEWS_API_URL', 'FARMBOT_NEWS_READER_TOKEN']
+      .forEach(key => { delete environment[key]; });
     return environment;
   };
 
@@ -1033,6 +1040,55 @@ test('a schedule read from a photo is shown for correction, not saved', async t 
   assert.deepEqual(problems, []);
 });
 
+// Workflow verification shows what was reported beside what could be
+// checked, and a report with nothing to check reads as unverified, never as
+// done. Re-check is the only action, and it only reads again.
+test('Mission Control shows execution receipts with their verification state and evidence', async t => {
+  if (skipReason) return t.skip(skipReason);
+
+  const submit = body => fetch(`${server.origin}/api/verification/receipts`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gateway-Token': SMOKE_GATEWAY_TOKEN }, body: JSON.stringify(body),
+  });
+  assert.equal((await submit({ idempotency_key: 'smoke-report', workflow: 'goal-report', agent: 'oss' })).status, 201);
+  assert.equal((await submit({ idempotency_key: 'smoke-pr', workflow: 'github-pull-request', repository: 'classical91/agent-office',
+    agent: 'codex', evidence: { pull_request: 42 }, telemetry: { provider: 'openai', input_tokens: 1200, output_tokens: 300 } })).status, 201);
+
+  const { page, problems } = await openPage(t);
+  await page.goto(`${server.origin}/?panel=mission-control`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#mc-verify-list .mc-result');
+  // Both settle as unverified: one has no evidence, the other no GitHub credential.
+  // The check runs just after intake, so the first paint may still say pending.
+  const settled = () => page.waitForFunction(async () => {
+    if (document.querySelectorAll('#mc-verify-list [data-verification="unverified"]').length === 2) return true;
+    await window.AOMissionControl.refresh();
+    return false;
+  }, null, { timeout: 10000, polling: 250 });
+  await settled();
+
+  const section = page.locator('#mc-verify');
+  assert.match(await section.textContent(), /Shadow mode/);
+  assert.match(await section.textContent(), /GitHub read access: not configured/);
+  assert.match(await section.locator('[data-mc-verify-filter="unverified"]').textContent(), /Unverified \(2\)/);
+  const report = section.locator('.mc-result', { hasText: 'Goal report' });
+  assert.match(await report.textContent(), /Reported: Completed/);
+  assert.match(await report.textContent(), /Verification: Unverified/);
+  assert.match(await report.textContent(), /without structured evidence/);
+  const pr = section.locator('.mc-result', { hasText: 'Pull request' });
+  assert.match(await pr.textContent(), /GITHUB_VERIFY_TOKEN/);
+  assert.equal(await pr.locator('a[href="https://github.com/classical91/agent-office/pull/42"]').count(), 1, 'evidence links to the authoritative record');
+  await pr.locator('summary').click();
+  assert.match(await pr.locator('.mc-details').textContent(), /1200 in \/ 300 out tokens · cost unknown \(openai\)/);
+  assert.match(await report.locator('.mc-details').textContent(), /Unknown \(no provider telemetry\)/, 'missing cost is unknown, not zero');
+
+  await page.click('[data-mc-verify-filter="verified"]');
+  assert.match(await page.locator('#mc-verify-list').textContent(), /No receipts with this status/);
+  await page.click('[data-mc-verify-filter="all"]');
+  await pr.locator('summary').click();
+  await pr.locator('[data-mc-recheck]').click();
+  await settled();
+  assert.deepEqual(problems, []);
+});
+
 // Mission Control is workflow-first: an inventory is previewed before it is
 // saved, the controls say they only touch the dashboard, and the wide panel
 // still fits a phone.
@@ -1043,7 +1099,7 @@ test('Mission Control imports an inventory through a preview and shows it as wor
   await page.goto(`${server.origin}/?panel=mission-control`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.mc-grid');
   assert.equal(await page.locator('.mc-subtitle').textContent(), 'Your scheduled workflows and latest results.');
-  assert.deepEqual(await page.locator('.mc-section-head h3').allTextContents(), ['Upcoming', 'Needs attention', 'Latest results', 'All workflows']);
+  assert.deepEqual(await page.locator('.mc-section-head h3').allTextContents(), ['Upcoming', 'Needs attention', 'Latest results', 'Workflow verification', 'All workflows']);
   assert.match(await page.locator('.mc-sources').textContent(), /cannot read ChatGPT tasks directly/);
 
   await page.evaluate(() => { document.querySelector('#mc-manage').open = true; });

@@ -24,6 +24,13 @@
     unknown: { label: 'No run history', tone: 'muted' },
     disabled: { label: 'Disabled', tone: 'muted' },
   };
+  const VERIFY = {
+    verified: { label: 'Verified', tone: 'ok' },
+    pending: { label: 'Pending', tone: 'info' },
+    failed: { label: 'Failed', tone: 'bad' },
+    unverified: { label: 'Unverified', tone: 'warn' },
+  };
+  const CHECK_TONES = { pass: 'ok', fail: 'bad', pending: 'info', unknown: 'warn' };
   const EXECUTION_LABELS = { succeeded: 'Succeeded', failed: 'Failed', running: 'Running', skipped: 'Skipped', unknown: 'Unknown' };
   const DELIVERY_LABELS = { delivered: 'Delivered', failed: 'Failed', pending: 'Pending', not_applicable: 'Not applicable', unknown: 'Unknown' };
   const CATEGORY_LABELS = {
@@ -43,6 +50,11 @@
   let importArchiveId = '';
   let editingId = '';
   let onArchiveChange = null;
+  // Workflow verification: execution receipts checked against GitHub and
+  // FarmBot. Loaded beside the workflows; its failure never hides them.
+  let verify = null;
+  let verifyError = '';
+  let verifyFilter = 'all';
 
   const escape = value => String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -146,6 +158,7 @@
           </section>
         </div>
       </div>
+      ${renderVerification()}
       <section class="mc-section mc-all" aria-labelledby="mc-all-title">
         <div class="mc-section-head"><h3 id="mc-all-title">All workflows</h3><span>${data.workflows.length} tracked · open one for its exact schedule, history and prompt</span></div>
         ${renderFilters()}
@@ -252,6 +265,87 @@
       return '<div class="mc-empty">No results recorded yet. OpenClaw last-run status appears when the relay reports it; ChatGPT outputs appear when recorded here or by a Shortcut.</div>';
     }
     return `<div class="mc-list">${data.results.slice(0, RESULTS_LIMIT).map(resultRow).join('')}</div>`;
+  }
+
+  // -- verification ---------------------------------------------------------
+
+  function evidenceText(evidence) {
+    const parts = [];
+    if (!evidence) return '';
+    if (evidence.pull_request) parts.push(`PR #${evidence.pull_request}`);
+    if (evidence.commit_sha) parts.push(`commit ${evidence.commit_sha.slice(0, 12)}`);
+    if (evidence.batch_id) parts.push(evidence.batch_id);
+    if (evidence.client_batch_id) parts.push(evidence.client_batch_id);
+    if (evidence.revision) parts.push(`revision ${evidence.revision}`);
+    if (evidence.payload_hash) parts.push(`${evidence.payload_hash.slice(0, 19)}…`);
+    if (evidence.execution_id) parts.push(`run ${evidence.execution_id}`);
+    return parts.join(' · ');
+  }
+
+  // Costs come only from provider telemetry; without it they are unknown,
+  // never zero.
+  function costText(telemetry) {
+    if (!telemetry) return 'Unknown (no provider telemetry)';
+    const bits = [];
+    if (telemetry.input_tokens != null || telemetry.output_tokens != null) bits.push(`${telemetry.input_tokens ?? '?'} in / ${telemetry.output_tokens ?? '?'} out tokens`);
+    bits.push(telemetry.cost_usd != null ? `$${telemetry.cost_usd.toFixed(4)}` : 'cost unknown');
+    return `${bits.join(' · ')} (${telemetry.provider})`;
+  }
+
+  function receiptRow(receipt) {
+    const state = VERIFY[receipt.verification_status] || VERIFY.unverified;
+    const links = (receipt.links || []).map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.label)}</a>`).join(' · ');
+    const checks = (receipt.checks || []).map(item => `<small>${badge(item.state, CHECK_TONES[item.state])} <strong>${escape(item.name)}</strong> — ${escape(item.detail)}</small>`).join('');
+    const observed = receipt.observed_evidence || {};
+    const observedText = observed.pull_request ? `PR #${observed.pull_request} · ${observed.merged ? 'merged' : observed.state} · head ${String(observed.head_sha || '').slice(0, 12)}`
+      : observed.found === false ? 'Not found at the source'
+      : observed.batch_id ? `${observed.batch_id} · revision ${observed.revision} · ${observed.status}` : '';
+    return `
+      <div class="mc-result" data-mc-receipt="${escape(receipt.id)}" data-verification="${escape(receipt.verification_status)}">
+        <div><strong>${escape(receipt.workflow_label)}</strong><small>${escape(agentName(receipt.agent) || 'Unknown agent')}${receipt.repository ? ` · ${escape(receipt.repository)}` : ''} · ${escape(stamp(receipt.created_at))}</small></div>
+        <div class="mc-result-states">
+          ${badge('Reported: Completed', 'muted')}
+          ${badge(`Verification: ${state.label}`, state.tone)}
+          ${badge(`Delivery: ${DELIVERY_LABELS[receipt.delivery_status] || 'Unknown'}`, receipt.delivery_status === 'failed' ? 'bad' : receipt.delivery_status === 'delivered' ? 'ok' : 'muted')}
+        </div>
+        <small${receipt.verification_status === 'failed' ? ' class="mc-error"' : ''}>${escape(receipt.verification_reason)}</small>
+        ${links ? `<small>${links}</small>` : ''}
+        <details data-mc-key="receipt-${escape(receipt.id)}">
+          <summary>Evidence and checks</summary>
+          <dl class="mc-details">
+            ${detailRow('Reported by agent', escape(evidenceText(receipt.reported_evidence) || 'No evidence supplied'))}
+            ${detailRow('Observed at source', escape(observedText || 'Nothing observed yet'))}
+            ${detailRow('Goal', receipt.goal_id ? escape(receipt.goal_id) : '')}
+            ${detailRow('Checks run', escape(`${receipt.verify_attempts}${receipt.verification_status === 'pending' ? ` · next ${stamp(receipt.next_verify_at)}` : ''}`))}
+            ${detailRow('Cost', escape(costText(receipt.telemetry)))}
+          </dl>
+          ${checks ? `<div class="mc-result-states mc-checks">${checks}</div>` : ''}
+          ${receipt.verification_status === 'pending' ? '' : `<button class="ao-btn ao-btn--sm" type="button" data-mc-recheck="${escape(receipt.id)}" title="Runs the read-only check again. It never repeats the work itself.">Re-check</button>`}
+        </details>
+      </div>`;
+  }
+
+  function renderVerification() {
+    const head = `<div class="mc-section-head"><h3 id="mc-verify-title">Workflow verification</h3><span>What agents reported, checked independently against GitHub and FarmBot · read-only</span></div>`;
+    const wrap = inner => `<section class="mc-section mc-verify" id="mc-verify" aria-labelledby="mc-verify-title">${head}${inner}</section>`;
+    if (verifyError) return wrap(`<div class="mc-empty">${escape(verifyError)}</div>`);
+    if (!verify) return wrap('<div class="mc-empty">Loading verification…</div>');
+    if (verify.mode === 'off') {
+      return wrap('<div class="mc-empty">Verification is off. With WORKFLOW_VERIFICATION=shadow on the server, completed goals and relay receipts are recorded and checked here. Shadow mode never changes a goal or re-runs any work.</div>');
+    }
+    const counts = verify.summary || {};
+    const order = ['all', 'failed', 'unverified', 'pending', 'verified'];
+    const filter = `<div class="mc-filter" role="group" aria-label="Verification status">${order.map(key => {
+      const label = key === 'all' ? `All (${Object.values(counts).reduce((a, b) => a + b, 0)})` : `${VERIFY[key].label} (${counts[key] || 0})`;
+      return `<button class="ao-btn ao-btn--sm${verifyFilter === key ? ' ao-btn--primary' : ''}" type="button" aria-pressed="${verifyFilter === key}" data-mc-verify-filter="${key}">${escape(label)}</button>`;
+    }).join('')}</div>`;
+    const sources = Object.entries(verify.adapters || {}).map(([name, adapter]) =>
+      badge(`${name === 'github' ? 'GitHub' : 'FarmBot'} read access: ${adapter.configured ? 'configured' : 'not configured'}`, adapter.configured ? 'ok' : 'warn')).join(' ');
+    const shown = verify.receipts.filter(receipt => verifyFilter === 'all' || receipt.verification_status === verifyFilter);
+    const empty = verify.receipts.length ? 'No receipts with this status.' : 'No execution receipts yet. They appear when Penny completes a goal or the relay submits one.';
+    return wrap(`
+      <div class="mc-filters">${filter}<span class="mc-hint">${badge('Shadow mode', 'info')} ${sources}</span></div>
+      <div class="mc-list" id="mc-verify-list">${shown.length ? shown.map(receiptRow).join('') : `<div class="mc-empty">${empty}</div>`}</div>`);
   }
 
   function filteredWorkflows() {
@@ -454,6 +548,10 @@
     root.querySelectorAll('[data-mc-toggle]').forEach(b => {
       b.onclick = () => { const id = b.dataset.mcToggle; expanded.has(id) ? expanded.delete(id) : expanded.add(id); render(); };
     });
+    root.querySelectorAll('[data-mc-verify-filter]').forEach(b => { b.onclick = () => { verifyFilter = b.dataset.mcVerifyFilter; render(); }; });
+    root.querySelectorAll('[data-mc-recheck]').forEach(b => {
+      b.onclick = () => act(b, () => request(`/api/verification/receipts/${encodeURIComponent(b.dataset.mcRecheck)}/recheck`, { method: 'POST' }));
+    });
     root.querySelectorAll('[data-mc-filter]').forEach(b => { b.onclick = () => { filters[b.dataset.mcFilter] = b.dataset.value; render(); }; });
     root.querySelectorAll('[data-mc-filter-select]').forEach(s => { s.onchange = () => { filters[s.dataset.mcFilterSelect] = s.value; render(); }; });
     root.querySelectorAll('[data-mc-ack]').forEach(b => { b.onclick = () => act(b, () => request('/api/workflows/overlaps/acknowledge', json('POST', { key: b.dataset.mcAck }))); });
@@ -605,6 +703,9 @@
 
   async function refresh() {
     const mine = generation;
+    const verification = request('/api/verification').then(
+      payload => { if (mine === generation) { verify = payload; verifyError = ''; } },
+      error => { if (mine === generation) verifyError = `Verification is unavailable: ${error.message}`; });
     try {
       const payload = await request('/api/workflows');
       if (mine !== generation) return;
@@ -613,6 +714,8 @@
       if (mine !== generation) return;
       loadError = error.message;
     }
+    await verification;
+    if (mine !== generation) return;
     // Typing in a form is never interrupted by a background refresh.
     const active = document.activeElement;
     if (root && active && root.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
@@ -621,7 +724,7 @@
 
   function mount(target, options = {}) {
     stop();
-    root = target; data = null; loadError = ''; preview = null; importArchiveId = ''; editingId = '';
+    root = target; data = null; loadError = ''; verify = null; verifyError = ''; preview = null; importArchiveId = ''; editingId = '';
     showAllUpcoming = false; expanded = new Set();
     onArchiveChange = options.onArchiveChange || null;
     render();

@@ -207,6 +207,27 @@
 
   // Opening a task gives it the page, the way opening a note does: the list and
   // its toolbar step aside and the task is what is on screen, with a way back.
+  // A Mission Control goal's execution receipts, as workflow verification
+  // found them. Shown only when verification is on and has something to say;
+  // a goal Penny has not completed has no receipt yet.
+  const VERIFICATION_LABELS = { verified: 'Verified', pending: 'Verification pending', failed: 'Verification failed', unverified: 'Unverified' };
+  async function loadGoalVerification(goalId) {
+    let payload = null;
+    try {
+      const response = await fetch(`/api/verification?goal_id=${encodeURIComponent(goalId)}`, { credentials: 'same-origin' });
+      if (response.ok) payload = await response.json();
+    } catch {}
+    const target = document.getElementById('mission-verification');
+    if (!target || dropboxState.selectedId !== goalId) return;
+    const receipts = payload && payload.mode !== 'off' ? (payload.receipts || []).filter(item => item.goal_id === goalId) : [];
+    if (!receipts.length) { target.remove(); return; }
+    const latest = receipts[0];
+    target.innerHTML = `<div class="drop-detail-section-label">Verification</div>
+      <p>${dropBadge(VERIFICATION_LABELS[latest.verification_status] || 'Unverified', 'status')} ${escHTML(latest.workflow_label || latest.workflow)} · ${escHTML(latest.verification_reason || '')}</p>
+      <p><a href="/?panel=mission-control">Evidence in Mission Control</a></p>`;
+    target.dataset.verification = latest.verification_status;
+  }
+
   function renderMissionNoteView() {
     const view   = document.getElementById('view-dropbox');
     const listEl = document.getElementById('dropbox-view');
@@ -274,6 +295,7 @@
           </div>` : `<h4>Move Task</h4>${selectHtml('mission-detail-status', drop.status || 'idea', STATUSES)}`}
         </div>
         ${iosMode && !(drop.content || '').trim() ? '' : `<div class="${iosMode ? 'reminder-detail-body' : ''}">${iosMode ? '<div class="drop-detail-section-label">Details</div>' : ''}<div class="drop-detail-content">${escHTML(drop.content || '')}</div></div>`}
+        ${drop.subject === 'Mission Control' && !iosMode ? '<div id="mission-verification" class="mission-verification" aria-live="polite"></div>' : ''}
         ${(drop.tags || []).length ? `<div class="drop-detail-section-label">Tags</div><div class="detail-tags">${drop.tags.map(t => dropBadge(t, 'tag')).join(' ')}</div>` : ''}
         <p class="${iosMode ? 'reminder-detail-created' : ''}"><strong>Created${iosMode ? '' : ':'}</strong> ${createdLabel}</p>
         <div class="detail-actions mission-actions-footer"><button type="button" id="mission-go-back" class="btn btn-secondary mission-edit-toggle">Go back</button>${editButton}</div>
@@ -281,6 +303,7 @@
 
     view.appendChild(section);
     view.scrollTop = 0;
+    if (drop.subject === 'Mission Control' && !iosMode) loadGoalVerification(drop.id);
 
     const goBack = () => {
       dropboxState.selectedId = null;
