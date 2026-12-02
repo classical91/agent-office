@@ -383,6 +383,25 @@
       ]
     },
     {
+      name: "Seedance",
+      company: "ByteDance",
+      updateLinks: [{"label": "Seedance 2.5 on Dreamina", "url": "https://dreamina.capcut.com/seedance/seedance-2-5"}],
+      group: "AI Video",
+      kind: "Video generator",
+      website: "https://dreamina.capcut.com/",
+      bestFor: "Long single-take clips, multi-reference direction, shot-by-shot control, and video with native audio",
+      strengths: ["30s clips", "Shot control", "References", "Audio"],
+      api: "Public API / web app",
+      apiNote: "Available in Dreamina / CapCut and third-party studios; the API is on BytePlus ModelArk (not offered in the US).",
+      limits: "API output is capped below the consumer app's resolution; regional availability varies and commercial use needs rights review.",
+      generalUseCases: ["30-second one-take clips", "Directing each shot to the second", "Reference-driven scenes from images, video, and audio", "Ads, trailers, and social video with sound"],
+      submodels: [
+        model("Seedance 2.5", "Latest", "ByteDance's newest video model (mid-2026): native 30-second clips in one pass (up from 15s), up to 50 image/video/audio references, and co-generated audio.", "Best for long single takes and precisely directed multi-shot clips", "High", "Heavy"),
+        model("Seedance 2.0", "Versatile", "Previous Seedance flagship with director-level control over camera, shots, and references.", "Best for controlled cinematic clips and multi-reference scenes", "High", "Heavy"),
+        model("Seedance 2.0 Fast", "Fast", "Faster, cheaper Seedance 2.0 variant that keeps director-level control.", "Best for quick drafts, iterations, and high-volume social clips", "Medium", "Moderate")
+      ]
+    },
+    {
       name: "Hailuo AI",
       company: "MiniMax",
       updateLinks: [{"label": "Hailuo AI", "url": "https://hailuoai.video/"}],
@@ -1267,7 +1286,7 @@
   function matrixSection() {
     const rows = [
       ["Hard reasoning", "ChatGPT / Claude", "Gemini / Grok"],
-      ["AI video generation", "Runway / Google Flow", "Kling / Luma / Pika"],
+      ["AI video generation", "Runway / Google Flow", "Kling / Seedance / Luma"],
       ["Coding agent", "Claude Code / Codex CLI", "Cursor / Aider"],
       ["Current web research", "Perplexity", "Deep Research modes"],
       ["Browser automation", "Playwright MCP / Agent-Browser", "Computer-use agents"],

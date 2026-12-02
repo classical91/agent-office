@@ -4087,14 +4087,6 @@
 }
 
 
-/* Usage & Billing: the menus keep the page's three-column rhythm, and their
-   links are slim rows with hairline borders rather than tall cards. */
-.dev-update-groups--usage .dev-link-card {
-  min-height: 0;
-  gap: 2px;
-  padding: 10px 12px;
-}
-
 .dev-open-all {
   margin-left: auto;
   flex-shrink: 0;
