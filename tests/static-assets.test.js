@@ -188,9 +188,14 @@ test('Dev Links includes the Dropbox Developer Console', () => {
   assert.match(page, />Dropbox Developer Console</);
 });
 
-test('Dev Links AI Developers includes the requested consoles', () => {
+test('Dev Links Platform Consoles includes the requested consoles', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  assert.match(page, />AI Developers</);
+  assert.match(page, />Platform Consoles</);
+  assert.doesNotMatch(page, />AI Developers</);
+  const start = page.indexOf('<span>Platform Consoles</span>');
+  const section = page.slice(start, page.indexOf('</section>', start));
+  assert.match(section, /https:\/\/console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478"/);
+  assert.match(section, />xAI Team Console</);
   assert.match(page, /https:\/\/console\.x\.ai\//);
   assert.match(page, />Grok Console</);
   assert.match(page, /https:\/\/console\.x\.com\//);
