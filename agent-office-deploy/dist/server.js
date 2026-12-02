@@ -1,5 +1,7 @@
 const http = require('http');
-const { handleNewsBatchIntegration, isNewsGoal } = require('./news-batch-integration.js');
+const { handleNewsBatchIntegration, isNewsGoal, specFor: newsSpecFor } = require('./news-batch-integration.js');
+const executionReceipts = require('./execution-receipts.js');
+const { createVerificationService, handleVerificationApi } = require('./workflow-reconciliation.js');
 const { handleAuditsSummaryIntegration } = require('./audits-summary.js');
 const https = require('https');
 const fs = require('fs/promises');
@@ -40,6 +42,7 @@ const STREAKS_FILE = path.resolve(__dirname, process.env.STREAKS_FILE || 'streak
 const STREAK_DAYS_FILE = path.resolve(__dirname, process.env.STREAK_DAYS_FILE || 'streak-days.json');
 const COUNTDOWNS_FILE = path.resolve(__dirname, process.env.COUNTDOWNS_FILE || 'countdowns.json');
 const VISITS_FILE = path.resolve(__dirname, process.env.VISITS_FILE || 'visits.json');
+const EXECUTION_RECEIPTS_FILE = path.resolve(__dirname, process.env.EXECUTION_RECEIPTS_FILE || 'execution-receipts.json');
 const MAX_BODY_BYTES = 50 * 1024;
 // A photographed rota is the one body that is not a few fields of JSON. Base64
 // carries about a third more than the bytes it encodes, so this is the 5MB the
@@ -108,6 +111,18 @@ const KNOWN_RECURRING_SERIES = new Set(RECURRING_CALENDAR_EVENTS.map(item => ite
 
 const fileWriteQueues = new Map();
 const storageReady = createStorage();
+
+// Workflow verification (WORKFLOW_VERIFICATION=off|shadow; off by default).
+// An observer only: see workflow-reconciliation.js.
+let verificationService = null;
+function verificationFor(storage) {
+  if (!verificationService) {
+    verificationService = createVerificationService({
+      store: storage.receipts, env: process.env, deployed: IS_DEPLOYED, isNewsGoal, newsSpec: newsSpecFor,
+    });
+  }
+  return verificationService;
+}
 
 function resolvePassphraseHash() {
   const configuredHash = normalizeHash(process.env.DROPS_PASSPHRASE_HASH || '');
@@ -1760,6 +1775,7 @@ function createFileStorage() {
     const operation = storage[name];
     storage[name] = (...args) => queueFileWrite(`${DROPS_FILE}.operations`, () => operation(...args));
   }
+  storage.receipts = executionReceipts.createFileReceiptStore(EXECUTION_RECEIPTS_FILE);
   return storage;
 }
 
@@ -2126,7 +2142,12 @@ async function createPostgresStorage() {
     );
   }
 
+  // Workflow verification receipts: their own tables, created here with the
+  // rest of the schema so they are migrated on the same boot.
+  const receipts = await executionReceipts.createPgReceiptStore(pool);
+
   return {
+    receipts,
     async listDrops() {
       const result = await pool.query(`
         SELECT id, title, subject, category, project, agent, status, tags, links,
@@ -6551,6 +6572,10 @@ const server = http.createServer(async (req, res) => {
     // Main Hub's System Logs reads the Audit Log through this, server to server,
     // with its own token. Read-only; audits-data.js stays the only history.
     if (await handleAuditsSummaryIntegration({ req, res, pathname, sendJson })) return;
+    if (await handleVerificationApi({
+      req, res, pathname, searchParams: parsedUrl.searchParams, service: verificationFor(storage),
+      requireDropsAuth, requireGatewayToken, readJsonBody, sendJson,
+    })) return;
 
     if (req.method === 'GET' && pathname === '/api/session') {
       const activeSession = getSession(req);
@@ -6856,6 +6881,9 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, isNewsGoal(id) ? 409 : 404, { error: isNewsGoal(id) ? 'Stale or missing news claim attempt.' : 'Goal not found.' });
         return;
       }
+      // A completion becomes an execution receipt, checked independently.
+      // Observation only: the goal and this response are unchanged by it.
+      await verificationFor(storage).recordGoalCompletion(goal);
       // Penny's own report is the only thing that finishes a calendar block.
       if (goal.orchestration_calendar_event_id) {
         await mirrorGoalOntoCalendar(goal).catch(error =>
@@ -6890,6 +6918,8 @@ const server = http.createServer(async (req, res) => {
       if (Array.isArray(body.cron_jobs)) await rememberCronInventory(lastGatewayHeartbeat.at, lastGatewayHeartbeat.cron_jobs);
 
       sendJson(res, 200, { ok: true, agents: lastGatewayHeartbeat.agents.length, cron_jobs: lastGatewayHeartbeat.cron_jobs.length });
+      // The heartbeat is the verification clock: no timer of its own.
+      verificationFor(storage).kick();
       return;
     }
 
@@ -8661,6 +8691,10 @@ storageReady.then(async storage => {
   return storage;
 }).then(storage => server.listen(PORT, () => {
   console.log(`Agent Office running on port ${PORT}`);
+  // Resume any verification left pending by the previous process.
+  const verifier = verificationFor(storage);
+  console.log(`Workflow verification: ${verifier.mode}`);
+  verifier.kick();
   if (process.env.DATABASE_URL) {
     console.log('Dropbox storage: PostgreSQL');
   } else {
