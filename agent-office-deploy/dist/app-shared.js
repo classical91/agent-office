@@ -1988,7 +1988,7 @@ function toggleNavSub(e, chevronEl) {
 // sub-menu). Now the markup is identical everywhere and this decides.
 function navItemPath(href) {
   const url = new URL(href, location.origin);
-  return { path: url.pathname === '/index.html' ? '/' : url.pathname, params: url.searchParams };
+  return { path: url.pathname === '/index.html' ? '/' : url.pathname, params: url.searchParams, hash: url.hash };
 }
 
 function markActiveNav() {
@@ -2002,6 +2002,8 @@ function markActiveNav() {
     // pointing at "/" are told apart by ?panel=mission-control.
     if (target.path === '/') return (target.params.get('panel') || '') === (here.params.get('panel') || '');
     if (target.path === '/mission-board.html') return (target.params.get('view') === 'ios') === (here.params.get('view') === 'ios');
+    // Usage & Billing is the Dev Links page opened at its #ai-usage section.
+    if (target.path === '/dev.html') return (target.hash === '#ai-usage') === (here.hash === '#ai-usage');
     return true;
   }
 
@@ -2292,6 +2294,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initOfficeLogin();
   initNavShortcuts();
   markActiveNav();
+  window.addEventListener('hashchange', markActiveNav);
   applyNavCompact(navCompactPreferred());
   if (document.getElementById('ops-summary')) {
     renderOpsSummary();

@@ -280,3 +280,11 @@ test('Dev Links ends with a Service Status dropdown that has its own link', () =
     assert.ok(section.includes(`href="https://${host}"`), host);
   }
 });
+
+test('Sidebar has its own Usage & Billing link that opens the Dev Links section', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  assert.match(page, /<a class="nav-item" href="\/dev\.html#ai-usage"[^>]*><span class="nav-item-label">Usage &amp; Billing<\/span><\/a>/);
+  const shared = fs.readFileSync(path.join(DIST, 'app-shared.js'), 'utf8');
+  assert.match(shared, /target\.path === '\/dev\.html'\) return \(target\.hash === '#ai-usage'\)/);
+  assert.match(shared, /addEventListener\('hashchange', markActiveNav\)/);
+});
