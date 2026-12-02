@@ -17,10 +17,10 @@
       limits: "Cost scales sharply with reasoning effort; rate limits on lower tiers.",
       generalUseCases: ["Deep reasoning and complex problem solving", "Coding, debugging, and repo planning", "Writing, editing, summarization, and research", "Agentic task execution and multimodal workflows"],
       submodels: [
-        model("GPT-5.6 Sol", "Latest flagship", "Newest top OpenAI model (GA July 2026, now the ChatGPT default) for the hardest reasoning, coding, and agentic workflows; ~89% on Terminal-Bench 2.1.", "Best for hard reasoning, advanced coding, research, and high-value tasks", "High", "Heavy"),
-        model("GPT-5.6 Terra / Luna", "Flagship family", "GPT-5.6 sibling tiers balancing capability, speed, and cost across premium assistant and multimodal work.", "Best for premium assistant experiences and difficult prompts", "High", "Heavy"),
-        model("GPT-5.5 Instant", "Fast", "Fast-response GPT tier built for speed-sensitive everyday assistant use.", "Best for chat, quick answers, lightweight product features, and daily productivity", "Medium", "Moderate"),
-        model("GPT-5.6-Codex", "Coding", "Coding-focused GPT model tier for repo work, debugging, implementation, and software tasks.", "Best for IDE copilots, code reviews, test fixes, and full-stack builds", "Medium", "Moderate to heavy"),
+        model("GPT-6.2 Astra", "Latest flagship", "Newest top OpenAI model (Nov 17, 2026) and the escalation tier above Sol for the hardest reasoning, coding, and long-running agent work; available in ChatGPT Work, Codex, and the API.", "Best for the hardest reasoning, research, and high-value agentic tasks", "High", "Very heavy"),
+        model("GPT-6.2 Sol", "Default workhorse", "Mid-priced GPT-6.2 tier released alongside Astra (Nov 17, 2026); replaces GPT-6.1 Sol as the default in ChatGPT Work and powers the GPT-6.2 option in Chat.", "Best for most premium assistant, coding, and agent work", "High", "Heavy"),
+        model("GPT-6.1 Terra", "Balanced", "GPT-6.1 tier (Oct 26, 2026) balancing capability, speed, and cost; selectable in ChatGPT Work and Codex.", "Best for everyday professional work at lower cost than Sol", "Medium", "Moderate"),
+        model("GPT-6 Luna", "Fast / entry", "Entry GPT-6 tier built for speed and low cost across everyday assistant use.", "Best for chat, quick answers, lightweight product features, and high volume", "Low", "Light to moderate"),
         model("GPT-realtime-1.5", "Voice", "Realtime multimodal model optimized for low-latency voice and live conversational agents.", "Best for voice agents, call flows, and live assistant apps", "High", "Very heavy"),
         model("GPT-image-1.5", "Image", "Image model for generating, editing, and transforming visual content from text or visual prompts.", "Best for thumbnails, mockups, ads, design concepts, and visual content", "High", "Heavy")
       ]
@@ -35,14 +35,15 @@
       bestFor: "Long-form writing, careful analysis, codebases, agents, and thoughtful reasoning",
       strengths: ["Writing", "Coding", "Reasoning", "Long context"],
       api: "Public API",
-      apiNote: "Developer API across the Opus, Sonnet, Haiku, and Fable tiers, plus the Agent SDK.",
+      apiNote: "Developer API across the Fable, Opus, Sonnet, and Haiku tiers, plus the Agent SDK.",
       limits: "Flagship Opus tier is expensive; tighter free-tier message caps.",
       generalUseCases: ["Long-form writing and editing", "Codebase reasoning and agentic coding", "Business planning and analysis", "Document summarization and careful explanations"],
       submodels: [
-        model("Claude Opus 5.5", "Latest flagship", "Top Claude 5 model tier for hard reasoning, coding, long-running agents, and premium-quality outputs.", "Best for hardest coding jobs, strategic analysis, and deep writing", "High", "Heavy"),
-        model("Claude Sonnet 5.5", "Balanced", "Mid-tier Claude 5 model balancing capability, speed, and cost for everyday coding and agentic work.", "Best for most day-to-day coding, writing, analysis, and assistant workflows", "Medium", "Moderate"),
-        model("Claude Haiku 5.5", "Fast", "Lightweight Claude 5 model tuned for speed, throughput, and lower-cost assistant flows.", "Best for summaries, support bots, routing, and quick responses", "Low", "Light"),
-        model("Fable 5.2", "Creative", "Claude-family model line geared toward creative, expressive, and conversational output.", "Best for creative writing, character, and expressive assistant experiences", "Medium", "Moderate")
+        model("Claude Fable 5.2", "Latest release", "Newest Claude model (Nov 9, 2026); Anthropic says it generates output up to 30% faster than Fable 5.1 at a lower price. Available on the API, AWS, Google Cloud, and Azure.", "Best for frontier coding, long-running agents, and premium writing and analysis", "High", "Heavy"),
+        model("Claude Mythos 5.2", "Restricted access", "Same underlying model as Fable 5.2 with fewer safeguards, released Nov 9, 2026; limited to approved organizations.", "Best for vetted security and research work at approved organizations", "High", "Heavy"),
+        model("Claude Opus 5.5", "Flagship", "Top Claude 5.5 tier for hard reasoning, coding, long-running agents, and premium-quality outputs.", "Best for hardest coding jobs, strategic analysis, and deep writing", "High", "Heavy"),
+        model("Claude Sonnet 5.5", "Balanced", "Mid-tier Claude 5.5 model balancing capability, speed, and cost for everyday coding and agentic work.", "Best for most day-to-day coding, writing, analysis, and assistant workflows", "Medium", "Moderate"),
+        model("Claude Haiku 5.5", "Fast", "Lightweight Claude 5.5 model tuned for speed, throughput, and lower-cost assistant flows.", "Best for summaries, support bots, routing, and quick responses", "Low", "Light")
       ]
     },
     {
@@ -59,10 +60,11 @@
       limits: "Best value is inside the Google ecosystem; quotas vary by tier.",
       generalUseCases: ["Drafting in Gmail, Docs, Sheets, and Slides", "Search-connected answers and productivity", "Agentic workflows through the Google ecosystem", "Video, audio, image, and multimodal creation"],
       submodels: [
-        model("Gemini 3.5 Flash", "Latest fast agentic", "Newer Gemini model promoted for faster agentic behavior, coding, and responsive everyday AI use.", "Best for fast assistants, agents, coding, and Google app productivity", "Low", "Light to moderate"),
-        model("Gemini 3.5 Pro", "Pro", "Higher-end Gemini 3.5 tier for stronger reasoning, coding, and power-user workflows; reached general availability July 2026.", "Best for advanced reasoning, research, and complex developer workflows", "Medium", "Moderate"),
-        model("Gemini 3", "Core frontier", "Gemini 3 family emphasizes stronger reasoning, multimodal capability, and broad Google product integration.", "Best for rich multimodal tasks, assistant workflows, and Google ecosystem work", "Medium", "Moderate"),
-        model("Gemini Omni Flash", "Create anything", "Generative media family designed to create video/audio outputs from text, images, video, or audio inputs.", "Best for video generation, audio/video remixes, and creative media workflows", "High", "Heavy")
+        model("Gemini 4 Neon", "Latest balanced", "Newest Gemini 4 model (Nov 18, 2026), balancing intelligence, speed, and cost; ~$3/$15 per 1M tokens. The pick for most paying users.", "Best for everyday advanced reasoning, coding, and agent workflows", "Medium", "Moderate"),
+        model("Gemini 4 Carbon", "Top reasoning", "Gemini 4's strongest tier for the hardest, long-horizon problems (GA Nov 10, 2026); the priciest Gemini 4 option.", "Best for hard reasoning, research, and complex developer workflows", "High", "Heavy"),
+        model("Gemini 4 Hydrogen", "Fast / free tier", "Flash-style Gemini 4 model (Nov 12, 2026); the cheapest per token and the only Gemini 4 model on the free tier.", "Best for fast assistants, high-volume agents, and Google app productivity", "Low", "Light to moderate"),
+        model("Gemini 4 Argon", "Stable production", "First Gemini 4 release (Oct 13, 2026), now mainly API-only and suited to stable production pipelines.", "Best for pinned production pipelines that need a fixed model", "Medium", "Moderate"),
+        model("Gemini Omni 1.2 Flash", "Create anything", "Generative media model (Nov 5, 2026) that creates video/audio from text, images, video, or audio inputs.", "Best for video generation, audio/video remixes, and creative media workflows", "High", "Heavy")
       ]
     },
     {
@@ -79,9 +81,9 @@
       limits: "Best context is tied to X; media APIs are pricey.",
       generalUseCases: ["Live web and X-aware context", "Coding and technical help", "Real-time search and trend interpretation", "Image, video, and voice generation"],
       submodels: [
-        model("Grok 4.5", "Latest main model", "xAI's public flagship since July 2026 for chat, coding, reasoning, tool use, vision, and real-time search — adds Opus-class reasoning with native X integration.", "Best for real-time reasoning, coding, and X/web-aware assistance", "Medium", "Moderate"),
+        model("Grok 4.7", "Latest main model", "xAI's newest public flagship for chat, coding, reasoning, tool use, vision, and real-time search; ~$2/$6 per 1M tokens. Grok 4.8 and Grok 5 have not shipped yet.", "Best for real-time reasoning, coding, and X/web-aware assistance", "Medium", "Moderate"),
         model("Grok Imagine API", "Image / video", "Dedicated xAI media API for image and short video generation workflows.", "Best for visuals, short videos, social media assets, and creative generation", "High", "Heavy"),
-        model("Grok Voice API", "Voice", "Voice-focused xAI model/API layer for speech-first assistant experiences.", "Best for voice agents, live chat, and conversational interfaces", "High", "Very heavy")
+        model("Grok Voice 3.0", "Voice", "Latest xAI voice model/API layer for speech-first assistant experiences.", "Best for voice agents, live chat, and conversational interfaces", "High", "Very heavy")
       ]
     },
     {
@@ -103,22 +105,23 @@
       ]
     },
     {
-      name: "Meta AI / Llama",
+      name: "Meta AI / Muse & Llama",
       company: "Meta",
       updateLinks: [{"label": "Meta AI blog", "url": "https://ai.meta.com/blog/"}],
       website: "https://www.llama.com/",
       group: "Chatbots",
       kind: "Open model family",
-      bestFor: "Consumer assistants, open-model workflows, social products, and deployable Llama stacks",
+      bestFor: "Consumer assistants, open-model workflows, social products, and deployable Muse and Llama stacks",
       strengths: ["Open models", "Consumer", "Social", "Deployable"],
       api: "Open weights",
-      apiNote: "Weights are downloadable; serve yourself or via hosting providers.",
+      apiNote: "Muse Spark Open, Muse Glimmer, and Llama weights are downloadable; Muse Spark 1.3 runs inside Meta AI.",
       limits: "You own the hosting, scaling, and safety tuning.",
       generalUseCases: ["Open-model experimentation and deployment", "Everyday assistant use in Meta products", "Custom model hosting and fine-tuning", "Social product AI features"],
       submodels: [
-        model("Llama 4 Scout", "Efficient", "Efficient Llama model tier for general assistant tasks and scalable deployment.", "Best for general assistants, integrations, and lower-cost deployments", "Low", "Light"),
-        model("Llama 4 Maverick", "Balanced", "More capable Llama model tier for better reasoning, chat quality, and developer experimentation.", "Best for higher-quality open-model chat and analysis", "Medium", "Moderate"),
-        model("Llama 4 Behemoth", "Largest", "Largest Llama-family tier for frontier open-model research and high-capability workloads.", "Best for heavyweight open-model experimentation and research", "High", "Heavy")
+        model("Muse Spark 1.3", "Proprietary flagship", "Meta Superintelligence Labs' current proprietary flagship (Sep 2026) behind Meta AI.", "Best for Meta AI assistant use across Meta's apps", "Medium", "Moderate"),
+        model("Muse Spark Open", "Open-weight flagship", "Open-weight Muse model (Oct 15, 2026): 816B total / 42B active MoE under the Muse Model License.", "Best for self-hosted frontier open-model work", "Open weights", "Heavy"),
+        model("Muse Glimmer", "Compact open", "30B open-weight Muse model under Apache 2.0 (Aug 2026).", "Best for affordable self-hosting and fine-tuning", "Open weights", "Light"),
+        model("Llama 4 Maverick", "Legacy open", "Last Llama release (April 2025); still widely deployed. No Llama 5 has been announced.", "Best for existing Llama stacks and open-model experimentation", "Low", "Moderate")
       ]
     },
     {
@@ -135,8 +138,8 @@
       limits: "Smaller multimodal coverage; data-residency considerations for some teams.",
       generalUseCases: ["Code generation and debugging", "Reasoning-heavy prompts", "Budget AI deployments", "Developer experimentation"],
       submodels: [
-        model("DeepSeek V4 Pro", "Latest flagship", "Newest DeepSeek flagship (mid-2026): 1.6T-parameter MoE (~49B active) with a 1M-token context window for top-tier reasoning and coding.", "Best for hard reasoning, coding, and long-context technical work", "Low", "Light"),
-        model("DeepSeek V4 Flash", "Efficient", "Lighter V4 MoE model (284B total, ~13B active, 1M context) tuned for fast, low-cost deployment.", "Best for coding, general productivity, and low-cost assistants", "Very low", "Very light"),
+        model("DeepSeek V4 Pro", "Latest flagship", "DeepSeek flagship: 1.6T-parameter MoE (~49B active) with a 1M-token context window; trackers list a refreshed snapshot in late Nov 2026.", "Best for hard reasoning, coding, and long-context technical work", "Low", "Light"),
+        model("DeepSeek V4.1 Flash", "Efficient", "Updated lighter V4 MoE model (Oct 17, 2026 snapshot, 1M context) tuned for fast, low-cost deployment.", "Best for coding, general productivity, and low-cost assistants", "Very low", "Very light"),
         model("DeepSeek R1", "Reasoning", "Reasoning-focused model optimized for step-by-step thinking, logic, math, and technical tasks.", "Best for math, logic, coding, and deep reasoning", "Low", "Light")
       ]
     },
@@ -154,7 +157,7 @@
       limits: "Frontier quality trails the largest closed models on the hardest tasks.",
       generalUseCases: ["Private AI deployments", "Enterprise copilots", "Low-latency assistants", "Code agents and developer tools"],
       submodels: [
-        model("Mistral Large 3", "Flagship open-weight", "Mistral large open-weight flagship multimodal model for reasoning, multilingual work, and enterprise use; now Apache 2.0 licensed.", "Best for enterprise reasoning, private deployment, and high-quality open output", "Medium", "Moderate"),
+        model("Mistral Large 4", "Flagship", "Newest Mistral flagship (Oct 2026) for reasoning, multilingual work, and enterprise use.", "Best for enterprise reasoning, private deployment, and high-quality output", "Medium", "Moderate"),
         model("Mistral Medium 3.5", "Efficient agentic", "Frontier-class multimodal model optimized for agentic and coding use cases at lower cost.", "Best for agentic workflows, coding, and cost-aware enterprise apps", "Low", "Light"),
         model("Mistral Small 4", "Compact open-weight", "Small, efficient Apache 2.0 model for fast, low-cost on-device and private deployments.", "Best for lightweight assistants and edge/private hosting", "Very low", "Very light"),
         model("Devstral 2", "Code agents", "Mistral code-agent model for solving software engineering tasks and building developer agents.", "Best for autonomous coding agents and repo tasks", "Low", "Light")
@@ -174,7 +177,8 @@
       limits: "Western tooling and docs are thinner; some models region-gated.",
       generalUseCases: ["Agentic desktop and mobile workflows", "Coding and technical assistants", "Multilingual applications", "Image generation and editing"],
       submodels: [
-        model("Qwen 3.6", "Agentic", "Newest Apache 2.0 Qwen model family (MoE + dense) focused on agentic AI workflows, reasoning, and visual/desktop task execution.", "Best for agentic apps, multilingual assistants, and automation", "Low", "Light"),
+        model("Qwen4-Max", "Latest flagship", "Alibaba's newest flagship (Nov 16, 2026) for top-tier reasoning, coding, and agentic workflows.", "Best for hard reasoning, multilingual assistants, and agents", "Medium", "Moderate"),
+        model("Qwen 3.6", "Open agentic", "Apache 2.0 Qwen family (MoE + dense) focused on agentic workflows, reasoning, and visual/desktop task execution.", "Best for self-hosted agentic apps and automation", "Low", "Light"),
         model("Qwen3-Coder-Plus", "Coding", "Coding-focused Qwen model series for developer workflows and programming tasks.", "Best for code generation, debugging, and coding assistants", "Low", "Light"),
         model("Qwen Image 2.0", "Image", "Qwen image model family for image generation and editing workflows.", "Best for visual generation, edits, thumbnails, and creative assets", "Low", "Moderate")
       ]
@@ -193,8 +197,8 @@
       limits: "Newer ecosystem; fewer third-party integrations than the majors.",
       generalUseCases: ["Full-stack website generation", "Document and file analysis", "Long-context research", "Coding assistants and codebase tasks"],
       submodels: [
-        model("Kimi K2.7 Code", "Latest app model", "Newest Kimi coding-focused model (+21.8% over K2.6 on Kimi Code Bench v2), with a HighSpeed variant offering ~6x faster inference.", "Best for building websites, analyzing docs, and agent-style workflows", "Medium", "Moderate"),
-        model("Kimi K2.5 API", "Long context", "API model promoted for long-context work, tool calling, codebases, and always-on agents.", "Best for long documents, codebases, and API agent workflows", "Low", "Light to moderate"),
+        model("Kimi K3.1 Pro", "Latest flagship", "Newest Moonshot flagship, live in the Kimi app and API, with open weights on Hugging Face (early Nov 2026) under a custom license.", "Best for long-context reasoning, coding, and agent-style workflows", "Medium", "Moderate"),
+        model("Kimi K2.7 Code", "Coding", "Kimi coding-focused model (+21.8% over K2.6 on Kimi Code Bench v2), with a HighSpeed variant offering ~6x faster inference.", "Best for building websites and repo-level coding", "Medium", "Moderate"),
         model("Kimi Agent Swarm", "Agents", "Multi-agent workflow mode for larger tasks that benefit from parallel specialized agents.", "Best for large projects, research batches, and complex build workflows", "Medium", "Heavy")
       ]
     },
@@ -1034,7 +1038,7 @@
 
   // Change this whenever the catalog entries are edited. It is shown at the top
   // of the page so a reader can tell how fresh the catalog is.
-  const CATALOG_UPDATED = "2026-11-25";
+  const CATALOG_UPDATED = "2026-12-02";
 
   function formatCatalogDate(iso) {
     const [y, m, d] = iso.split("-").map(Number);
@@ -1045,8 +1049,14 @@
   const costMap = { "Very low": 1, "Free / open": 1, "Low": 2, "Open weights": 2, "Medium": 3, "High": 4, "Subscription / tiered": 3, "Bundled / enterprise": 3, "Enterprise variable": 3 };
   const burnMap = { "Very light": 1, "Light": 2, "Light to moderate": 2.5, "Moderate": 3, "Moderate to heavy": 3.5, "Heavy": 4, "Very heavy": 5, "Opaque": 3, "Variable": 3 };
   const categoryFilters = ["All"].concat(categoryOrder);
-  const state = { category: "All", query: "", openCards: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
+  const VIEW_KEY = "ao-ai-landscape-view";
+  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
   let rendered = false;
+
+  // Cards or a compact list of every model; remembered between visits.
+  function savedView() {
+    try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards"; } catch (error) { return "cards"; }
+  }
 
   function model(name, badge, desc, use, cost, burn, updateLinks = []) {
     return { name, badge, desc, use, cost, burn, updateLinks };
@@ -1126,10 +1136,14 @@
 
         <section class="ai-toolbar" aria-label="AI Models filters">
           <input id="ai-search" class="ai-search" value="${esc(state.query)}" placeholder="Search agents, models, cost, API, or use cases" />
+          <div class="ai-view-toggle" role="group" aria-label="Layout">
+            <span class="ai-view-label">View</span>
+            ${["cards", "list"].map(view => `<button class="ai-pill ${state.view === view ? "active" : ""}" data-view="${view}" type="button" aria-pressed="${state.view === view ? "true" : "false"}">${view === "cards" ? "Cards" : "List"}</button>`).join("")}
+          </div>
           <div class="ai-filter-row">${categoryFilters.map(cat => pill("category", cat, state.category === cat)).join("")}</div>
         </section>
 
-        ${categoryGroupsSection(list)}
+        ${state.view === "list" ? listSection(list) : categoryGroupsSection(list)}
         ${matrixSection()}
         ${chartSection()}
       </div>
@@ -1149,6 +1163,35 @@
       return `<section class="ai-section"><p class="ai-section-copy">No agents match the current search.</p></section>`;
     }
     return groupsToShow.map(cat => categoryGroup(cat, list.filter(ai => ai.group === cat))).join("");
+  }
+
+  // One row per model, across every platform that passes the filters.
+  function listSection(list) {
+    const rows = categoryOrder.flatMap(cat => list.filter(ai => ai.group === cat).flatMap(ai => ai.submodels.map(m => ({ ai, m }))));
+    if (!rows.length) {
+      return `<section class="ai-section"><p class="ai-section-copy">No agents match the current search.</p></section>`;
+    }
+    return `
+      <section class="ai-section ai-list-section">
+        <p class="ai-section-copy">${rows.length} model${rows.length === 1 ? "" : "s"} across ${list.length} platform${list.length === 1 ? "" : "s"}.</p>
+        <div class="ai-list-scroll">
+          <table class="ai-list">
+            <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th><th>Best for</th></tr></thead>
+            <tbody>${rows.map(({ ai, m }) => `
+              <tr data-list-row="${esc(m.name)}">
+                <td class="ai-list-model" title="${esc(m.desc)}">${esc(m.name)}</td>
+                <td>${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
+                <td>${esc(ai.group)}</td>
+                <td><span class="ai-tag">${esc(m.badge)}</span></td>
+                <td>${esc(m.cost)}</td>
+                <td>${esc(m.burn)}</td>
+                <td class="ai-list-use">${esc(m.use)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
   }
 
   function categoryGroup(cat, items) {
@@ -1301,6 +1344,11 @@
         }
       });
     }
+    root.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+      state.view = button.dataset.view;
+      try { localStorage.setItem(VIEW_KEY, state.view); } catch (error) { /* private mode */ }
+      renderKeepingFocus("data-view", button.dataset.view);
+    }));
     root.querySelectorAll("[data-category]").forEach(button => button.addEventListener("click", () => {
       state.category = button.dataset.category;
       renderKeepingFocus("data-category", button.dataset.category);

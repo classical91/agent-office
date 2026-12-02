@@ -78,3 +78,24 @@ test('chart dots that share a cost and burn tier are spread apart', () => {
   assert.ok(positions.length > 10);
   assert.equal(new Set(positions).size, positions.length);
 });
+
+test('the list view shows one row per model and keeps the category filter', () => {
+  const root = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+  const document = {
+    readyState: 'complete',
+    getElementById: id => (id === 'ai-landscape-root' ? root : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const localStorage = { getItem: key => (key === 'ao-ai-landscape-view' ? 'list' : null), setItem() {} };
+  const context = { window: {}, document, console, localStorage };
+  vm.runInNewContext(SOURCE, context, { timeout: 2000 });
+  context.window.AILandscape.render();
+  const html = root.innerHTML;
+  assert.match(html, /data-view="list"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(html, /<article class="ai-card/);
+  const models = (SOURCE.match(/^\s+model\("/gm) || []).length;
+  const rows = (html.match(/<tr data-list-row=/g) || []).length;
+  assert.equal(rows, models);
+  assert.ok(html.includes('data-list-row="GPT-6.2 Astra"'));
+});
