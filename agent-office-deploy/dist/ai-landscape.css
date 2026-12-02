@@ -47,10 +47,8 @@
   line-height: 1.65;
 }
 
-.ai-updated {
-  margin-top: 8px;
+.ai-notice.ai-updated {
   color: var(--muted);
-  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }

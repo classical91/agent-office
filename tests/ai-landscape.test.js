@@ -44,15 +44,33 @@ test('the Skills & Plugins group lists the skill and plugin catalogs', () => {
   assert.ok(html.includes('data-category="Skills &amp; Plugins"'), 'no filter pill for Skills & Plugins');
 });
 
-test('the header says when the catalog was last updated', () => {
+test('the header says when the models last changed, as a UTC timestamp', () => {
   const html = renderPage();
-  const match = html.match(/<p class="ai-updated">Last updated <time datetime="(\d{4}-\d{2}-\d{2})">([^<]+)<\/time><\/p>/);
-  assert.ok(match, 'no last-updated line');
+  const match = html.match(/<div class="ai-notice ai-updated">Models last changed <time datetime="([^"]+)">([^<]+)<\/time><\/div>/);
+  assert.ok(match, 'no models-last-changed line');
   const [, iso, shown] = match;
-  assert.ok(!Number.isNaN(Date.parse(iso)), `not a date: ${iso}`);
-  const [y, m, d] = iso.split('-').map(Number);
+  assert.match(iso, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  const t = new Date(iso);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  assert.equal(shown, `${d} ${months[m - 1]} ${y}`);
+  const pad = n => String(n).padStart(2, '0');
+  assert.equal(shown, `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}, ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())} UTC`);
+  assert.doesNotMatch(html, /Models and agents change frequently/);
+});
+
+test('the models-last-changed stamp matches the catalog data (run npm run stamp:ai)', () => {
+  // The timestamp moves only when the ais array changes; editing a model
+  // without restamping leaves a stale time on the page, so it fails here.
+  const { fingerprint, readStamp } = require('../scripts/stamp-ai-catalog.js');
+  assert.equal(readStamp(SOURCE).hash, fingerprint(SOURCE),
+    'the AI Models catalog changed but its timestamp did not; run: npm run stamp:ai');
+});
+
+test('the stamp ignores code outside the catalog data', () => {
+  const { fingerprint } = require('../scripts/stamp-ai-catalog.js');
+  const edited = SOURCE.replace('const VIEW_KEY', '// a comment\n  const VIEW_KEY');
+  assert.equal(fingerprint(edited), fingerprint(SOURCE));
+  const modelEdit = SOURCE.replace('GPT-6.2 Astra', 'GPT-6.3 Astra');
+  assert.notEqual(fingerprint(modelEdit), fingerprint(SOURCE));
 });
 
 test('an open card shows its update links once, not twice', () => {

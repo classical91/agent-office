@@ -1036,14 +1036,19 @@
     "Skills & Plugins": "Reusable skills, plugins, and extensions that teach agents a workflow or bundle their tools, and the marketplaces to find them."
   };
 
-  // Change this whenever the catalog entries are edited. It is shown at the top
-  // of the page so a reader can tell how fresh the catalog is.
-  const CATALOG_UPDATED = "2026-12-02";
+  // When the model data in the `ais` array above last changed (UTC). Do not
+  // edit by hand: run `npm run stamp:ai` after changing any catalog entry. It
+  // compares CATALOG_FINGERPRINT with the array and moves the time only when the
+  // models changed, so a page load or redeploy never refreshes it.
+  const CATALOG_UPDATED = "2026-12-02T01:20:18Z";
+  const CATALOG_FINGERPRINT = "0dcb9f92d9941f4b";
 
-  function formatCatalogDate(iso) {
-    const [y, m, d] = iso.split("-").map(Number);
+  // "2 Dec 2026, 01:20 UTC" — formatted in UTC so every reader sees the same stamp.
+  function formatCatalogStamp(iso) {
+    const t = new Date(iso);
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    return `${d} ${months[m - 1]} ${y}`;
+    const pad = n => String(n).padStart(2, "0");
+    return `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}, ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())} UTC`;
   }
 
   const costMap = { "Very low": 1, "Free / open": 1, "Low": 2, "Open weights": 2, "Medium": 3, "High": 4, "Subscription / tiered": 3, "Bundled / enterprise": 3, "Enterprise variable": 3 };
@@ -1125,11 +1130,10 @@
           <div>
             <div class="ai-kicker">Agent Office model & agent catalog</div>
             <h1 class="ai-title">AI Models</h1>
-            <p class="ai-updated">Last updated <time datetime="${CATALOG_UPDATED}">${formatCatalogDate(CATALOG_UPDATED)}</time></p>
             <p class="ai-subtitle">A working catalog of AI models and agents with direct update-log links, grouped by category — chatbots, coding, research, browser, automation, CLI, MCP tools, and skills & plugins. Each card shows what it is best for, its strengths, its limits, whether it has API access, and a relative cost tier. Cost comparison graph is at the bottom.</p>
           </div>
           <div class="ai-notice-stack">
-            <div class="ai-notice warning">Models and agents change frequently. Treat these as editable catalog entries and refresh provider data before making buying decisions.</div>
+            <div class="ai-notice ai-updated">Models last changed <time datetime="${CATALOG_UPDATED}">${formatCatalogStamp(CATALOG_UPDATED)}</time></div>
             <div class="ai-notice">Security note: only connect trusted MCP servers and install skills or plugins you have read; review permissions before giving agents file, browser, database, repo, or API access.</div>
           </div>
         </header>
