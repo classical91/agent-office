@@ -221,7 +221,6 @@ test('Dev Links Tokens & Credentials includes GitHub, Railway, and OpenClaw cred
 test('Dev Links places usage dashboards above platform update feeds', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   assert.ok(page.indexOf('Usage &amp; Billing') < page.indexOf('Platform Update Feeds'));
-  assert.match(page, /chatgpt\.com\/settings\/usage\?tab=overview/);
   assert.match(page, /console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/usage/);
   assert.match(page, /platform\.openai\.com\/settings\/organization\/usage/);
   assert.match(page, /claude\.ai\/new#settings\/usage/);
@@ -229,19 +228,25 @@ test('Dev Links places usage dashboards above platform update feeds', () => {
   assert.match(page, /railway\.com\/workspace\/usage/);
 });
 
-test('Dev Links Usage & Billing includes the X developer account', () => {
+test('Dev Links Usage & Billing keeps only its four plan and platform links', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>Usage &amp; Billing</span>');
-  const end = page.indexOf('<span>AI Update</span>');
+  const end = page.indexOf('<span>API Usage</span>');
+  assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
-  assert.match(section, /https:\/\/console\.x\.com\/accounts\/2085041362089508864/);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 4);
+  assert.doesNotMatch(section, /<details/);
+  assert.match(section, />Claude Usage</);
+  assert.match(section, />Codex Cloud Usage</);
+  assert.match(section, /https:\/\/chatgpt\.com\/codex\/cloud\/settings\/analytics#usage/);
+  assert.match(section, />Railway Usage</);
   assert.match(section, />X API Usage</);
+  assert.match(section, /https:\/\/console\.x\.com\/accounts\/2085041362089508864/);
 });
 
-test('Dev Links Usage & Billing holds the Grok, Claude, and ChatGPT API dropdowns', () => {
+test('Dev Links API Usage holds the Grok, Claude, and ChatGPT API dropdowns', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  assert.doesNotMatch(page, /<span>API Usage<\/span>/);
-  const start = page.indexOf('<span>Usage &amp; Billing</span>');
+  const start = page.indexOf('<span>API Usage</span>');
   const end = page.indexOf('<span>AI Update</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
@@ -251,24 +256,6 @@ test('Dev Links Usage & Billing holds the Grok, Claude, and ChatGPT API dropdown
   assert.match(section, /console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/usage/);
   assert.match(section, /platform\.claude\.com\/usage/);
   assert.match(section, /platform\.openai\.com\/settings\/organization\/usage/);
-});
-
-test('Dev Links Usage & Billing groups its links into dropdowns', () => {
-  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
-  const start = page.indexOf('<span>Usage &amp; Billing</span>');
-  const end = page.indexOf('<span>AI Update</span>');
-  const section = page.slice(start, end);
-  assert.match(section, /<details class="dev-update-group"/);
-  assert.match(section, />Claude Usage</);
-  assert.match(section, />ChatGPT Usage</);
-  assert.match(section, /https:\/\/chatgpt\.com\/settings\/usage\?tab=overview/);
-  assert.doesNotMatch(section, /codex\/cloud\/settings\/analytics/);
-  assert.match(section, />Grok Usage</);
-  assert.match(section, /https:\/\/console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478"/);
-  assert.match(section, />GitHub Billing</);
-  assert.match(section, /https:\/\/github\.com\/settings\/billing/);
-  assert.match(section, />Railway Usage</);
-  assert.match(section, />X API Usage</);
 });
 
 test('Dev Links #ai-usage opens the Usage & Billing section', () => {
