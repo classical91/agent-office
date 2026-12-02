@@ -132,6 +132,111 @@ test('a real page is served as itself', async () => {
   }
 });
 
+// dist/ is the web root and also the server's own directory: its modules live
+// there, and with no DATABASE_URL the file-storage fallback writes drops.json,
+// .app-settings.json (encrypted Google Calendar secrets) and the rest there by
+// default. Those must never be downloadable; only page assets are.
+test('data files, dotfiles and server modules under dist/ are not served', async () => {
+  const MARKER = 'static-assets-test-secret-7f3a';
+  const planted = [];
+  for (const name of ['drops.json', '.app-settings.json', 'memories.json']) {
+    const file = path.join(DIST, name);
+    if (fs.existsSync(file)) continue;
+    fs.writeFileSync(file, JSON.stringify({ secret: MARKER }));
+    planted.push(file);
+  }
+
+  const server = await startServer();
+  try {
+    for (const route of [
+      '/drops.json',
+      '/.app-settings.json',
+      '/%2eapp-settings.json',
+      '/memories.json',
+      '/server.js',
+      '/news-batch-integration.js',
+      '/audits-summary.js',
+      '/static-files.js',
+      '/calendar-google-sync.js',
+      '/package.json',
+      '/config-files/README.md',
+    ]) {
+      const response = await fetch(`${server.origin}${route}`);
+      const body = await response.text();
+      assert.equal(response.status, 404, `${route} answered ${response.status}`);
+      assert.doesNotMatch(body, new RegExp(MARKER), `${route} leaked a data file`);
+      assert.doesNotMatch(body, /require\(/, `${route} leaked server source`);
+    }
+
+    // No extension reads as a page URL, so it gets the app shell — never the file.
+    const gitignore = await (await fetch(`${server.origin}/.gitignore`)).text();
+    assert.doesNotMatch(gitignore, /node_modules\//);
+
+    const expectations = [
+      ['/', 'text/html; charset=utf-8'],
+      ['/index.html', 'text/html; charset=utf-8'],
+      ['/countdowns.html', 'text/html; charset=utf-8'],
+      ['/shared.css', 'text/css; charset=utf-8'],
+      ['/app-shared.js', 'text/javascript; charset=utf-8'],
+      ['/happy-hour.js', 'text/javascript; charset=utf-8'],
+      ['/workflow-dashboard.js', 'text/javascript; charset=utf-8'],
+      ['/src/intelRadar.js', 'text/javascript; charset=utf-8'],
+      ['/visit-tracker.js', 'text/javascript; charset=utf-8'],
+      ['/assets/character-demo/penny.png', 'image/png'],
+    ];
+    for (const [route, type] of expectations) {
+      const response = await fetch(`${server.origin}${route}`);
+      assert.equal(response.status, 200, `${route} answered ${response.status}`);
+      assert.equal(response.headers.get('content-type'), type, route);
+    }
+  } finally {
+    stop(server);
+    planted.forEach(file => fs.rmSync(file, { force: true }));
+  }
+});
+
+// Every module server.js loads is either server-only (refused) or one a page
+// also loads (served). A new server module that is neither fails here, so it is
+// classified before it ships instead of quietly becoming downloadable.
+test('every module the server requires is classified, and no page script is refused', () => {
+  const { isServableStaticPath, SERVER_ONLY_MODULES } = require(path.join(DIST, 'static-files.js'));
+
+  const browserScripts = new Set();
+  const scanned = fs.readdirSync(DIST).filter(name => /\.(html|js)$/.test(name) && !SERVER_ONLY_MODULES.has(name));
+  for (const name of scanned) {
+    const text = fs.readFileSync(path.join(DIST, name), 'utf8');
+    for (const match of text.matchAll(/src=\\?["']([^"'?#:\\]+\.js)/g)) {
+      browserScripts.add(path.posix.normalize(match[1].replace(/^\/+/, '')));
+    }
+  }
+  assert.ok(browserScripts.has('app-shared.js'), 'found no page scripts — this test is looking at the wrong thing');
+  for (const script of browserScripts) {
+    if (!fs.existsSync(path.join(DIST, script))) continue;
+    assert.ok(isServableStaticPath(script), `${script} is loaded by a page but refused by static-files.js`);
+  }
+
+  const required = new Set();
+  const stack = ['server.js'];
+  while (stack.length) {
+    const name = stack.pop();
+    if (required.has(name)) continue;
+    required.add(name);
+    const text = fs.readFileSync(path.join(DIST, name), 'utf8');
+    for (const match of text.matchAll(/require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) {
+      let target = path.posix.normalize(path.posix.join(path.posix.dirname(name), match[1]));
+      if (!target.endsWith('.js')) target += '.js';
+      if (!target.startsWith('..') && fs.existsSync(path.join(DIST, target))) stack.push(target);
+    }
+  }
+  for (const name of required) {
+    if (browserScripts.has(name)) continue;
+    assert.ok(
+      !isServableStaticPath(name),
+      `${name} is required by server.js, loaded by no page, and still served — add it to SERVER_ONLY_MODULES in static-files.js`
+    );
+  }
+});
+
 test('the old Intel URL redirects to Platform Watch and Calendar serves its own page', async () => {
   const server = await startServer();
   try {
