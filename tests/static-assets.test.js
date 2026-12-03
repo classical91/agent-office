@@ -312,7 +312,7 @@ test('Dev Links Platform Consoles includes the requested consoles', () => {
 test('Dev Links API/Token Services includes credentials and API key pages', () => {
   const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
   const start = page.indexOf('<span>API/Token Services</span>');
-  const end = page.indexOf('<span>Platform Update Feeds</span>');
+  const end = page.indexOf('<span>AI Services</span>');
   assert.ok(start > -1 && start < end);
   const section = page.slice(start, end);
   assert.match(section, /https:\/\/github\.com\/settings\/personal-access-tokens/);
@@ -329,6 +329,31 @@ test('Dev Links API/Token Services includes credentials and API key pages', () =
   assert.match(section, /https:\/\/railway\.com\/account\/tokens/);
   assert.match(section, /https:\/\/platform\.claude\.com\/settings\/keys/);
   assert.match(section, /https:\/\/cloud\.google\.com\/apis\?hl=en/);
+});
+
+test('Dev Links AI Services lists AI assistants and tools after API/Token Services', () => {
+  const page = fs.readFileSync(path.join(DIST, 'dev.html'), 'utf8');
+  const start = page.indexOf('<span>AI Services</span>');
+  const end = page.indexOf('<span>Platform Update Feeds</span>');
+  assert.ok(page.indexOf('<span>API/Token Services</span>') < start);
+  assert.ok(start > -1 && start < end);
+  const section = page.slice(start, end);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 10);
+  for (const url of [
+    'https://gemini.google.com/',
+    'https://grok.com/',
+    'https://www.perplexity.ai/',
+    'https://openrouter.ai/openrouter/free',
+    'https://elevenlabs.io/',
+    'https://www.jasper.ai/',
+    'https://rytr.me/',
+    'https://www.wordtune.com/',
+    'https://www.chaingpt.org/',
+    'https://leena.ai/',
+  ]) {
+    assert.ok(section.includes(`href="${url}"`), url);
+  }
+  assert.doesNotMatch(page, /wormgpt/i);
 });
 
 test('Dev Links places usage dashboards above platform update feeds', () => {
