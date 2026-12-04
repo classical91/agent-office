@@ -81,6 +81,17 @@
     return Number.isFinite(ms) ? when(ms) : 'Not recorded';
   }
 
+  // "Uploaded …" until the prompt changes, then "Updated … · first uploaded …".
+  function promptStamp(workflow) {
+    const uploaded = Date.parse(workflow.prompt_uploaded_at);
+    const updated = Date.parse(workflow.prompt_updated_at);
+    if (!Number.isFinite(uploaded) && !Number.isFinite(updated)) return '';
+    const label = Number.isFinite(updated) && updated !== uploaded
+      ? `Updated ${when(updated)}${Number.isFinite(uploaded) ? ` · first uploaded ${W.formatInZone(uploaded)}` : ''}`
+      : `Uploaded ${when(Number.isFinite(uploaded) ? uploaded : updated)}`;
+    return ` <small class="mc-prompt-stamp">${escape(label)}</small>`;
+  }
+
   function agentName(id) {
     if (!id) return '';
     const roster = window.AGENTS || (typeof AGENTS !== 'undefined' ? AGENTS : []);
@@ -412,7 +423,7 @@
             ${workflow.not_reported ? detailRow('Note', 'Not in the latest OpenClaw report — it may have been removed there.') : ''}
             ${detailRow('Dashboard id', `<code>${escape(workflow.id)}</code>`)}
           </dl>
-          ${workflow.prompt ? `<details class="mc-prompt" data-mc-key="prompt-${escape(workflow.id)}"><summary>Full prompt / inventory text</summary><pre>${escape(workflow.prompt)}</pre></details>` : ''}
+          ${workflow.prompt ? `<details class="mc-prompt" data-mc-key="prompt-${escape(workflow.id)}"><summary>Full prompt / inventory text${promptStamp(workflow)}</summary><pre>${escape(workflow.prompt)}</pre></details>` : ''}
           <div class="control-actions">
             <button class="ao-btn ao-btn--sm" type="button" data-mc-record="${escape(workflow.id)}">Record a result</button>
             <button class="ao-btn ao-btn--sm" type="button" data-mc-edit="${escape(workflow.id)}">${editable ? 'Edit dashboard record' : 'Edit notes'}</button>

@@ -187,6 +187,25 @@ test('repeated imports dedupe by provider and id, then name, and never delete', 
   assert.equal(other.summary.created, 1);
 });
 
+test('a prompt keeps its upload time and stamps each later change', () => {
+  let n = 0;
+  const newId = () => `wf-${++n}`;
+  const parse = text => W.parseImport(text, { provider: 'chatgpt' }).drafts;
+  const first = W.mergeImport([], parse('- Brief: daily at 8 AM\n  Summarise markets'), { newId, now: at('2026-10-09T00:00Z') });
+  assert.equal(first.records[0].prompt_uploaded_at, '2026-10-09T00:00:00.000Z');
+  assert.equal(first.records[0].prompt_updated_at, '2026-10-09T00:00:00.000Z');
+  const same = W.mergeImport(first.records, parse('- Brief: daily at 8 AM\n  Summarise markets'), { newId, now: at('2026-10-10T00:00Z') });
+  assert.equal(same.records[0].prompt_updated_at, '2026-10-09T00:00:00.000Z', 'an identical re-upload is not an update');
+  const changed = W.mergeImport(same.records, parse('- Brief: daily at 8 AM\n  Summarise markets and news'), { newId, now: at('2026-10-11T00:00Z') });
+  assert.equal(changed.records[0].prompt_uploaded_at, '2026-10-09T00:00:00.000Z', 'the first upload time is kept');
+  assert.equal(changed.records[0].prompt_updated_at, '2026-10-11T00:00:00.000Z');
+  // A record stored before these stamps existed falls back to its creation time.
+  const legacy = workflow({ prompt: 'Old prompt', created_at: '2026-01-01T00:00:00Z' });
+  assert.equal(legacy.prompt_uploaded_at, '2026-01-01T00:00:00.000Z');
+  assert.equal(legacy.prompt_updated_at, '2026-01-01T00:00:00.000Z');
+  assert.equal(workflow().prompt_uploaded_at, '', 'no prompt, no stamp');
+});
+
 test('the earlier daily/weekly/monthly tracker converts to exact schedules', () => {
   const base = { title: 'Brief', source: 'ChatGPT', start: '2026-10-06T08:00', timezone: VAN, notes: '' };
   assert.equal(W.fromLegacySchedule({ ...base, repeat: 'daily' }).schedule.expr, '0 8 * * *');
