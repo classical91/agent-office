@@ -386,6 +386,11 @@
     const category = CATEGORIES.includes(raw.category) ? raw.category : inferCategory(name, purpose);
     const source = ['imported', 'manual'].includes(raw.source) ? raw.source : 'manual';
     const nowIso = new Date(now).toISOString();
+    const prompt = text(raw.prompt, 20000);
+    const createdAt = toIso(raw.created_at) || nowIso;
+    // When the prompt text first arrived, and when it last changed. A record
+    // stored before these were kept falls back to its creation time.
+    const promptUploadedAt = prompt ? (toIso(raw.prompt_uploaded_at) || createdAt) : '';
     return {
       id: text(raw.id, 160),
       provider,
@@ -397,15 +402,26 @@
       category,
       schedule: normalizeSchedule(raw.schedule),
       enabled: raw.enabled !== false,
-      prompt: text(raw.prompt, 20000),
+      prompt,
+      prompt_uploaded_at: promptUploadedAt,
+      prompt_updated_at: prompt ? (toIso(raw.prompt_updated_at) || promptUploadedAt) : '',
       source,
       source_label: text(raw.source_label, 200),
       synced_at: toIso(raw.synced_at) || nowIso,
       provider_next_run_at: Number(raw.provider_next_run_at) || null,
       archive_id: text(raw.archive_id, 160),
-      created_at: toIso(raw.created_at) || nowIso,
+      created_at: createdAt,
       updated_at: toIso(raw.updated_at) || nowIso,
     };
+  }
+
+  // Stamps a prompt change: the first upload keeps its time, every change
+  // after it moves prompt_updated_at. An unchanged or cleared prompt is left.
+  function stampPromptChange(next, previous, nowIso) {
+    const before = (previous && previous.prompt) || '';
+    if (!next.prompt || next.prompt === before) return next;
+    const uploaded = before && previous.prompt_uploaded_at ? previous.prompt_uploaded_at : nowIso;
+    return { ...next, prompt_uploaded_at: uploaded, prompt_updated_at: nowIso };
   }
 
   function executionState(raw) {
@@ -507,6 +523,8 @@
         schedule: scheduleFromOpenClaw(job),
         enabled: job.enabled !== false,
         prompt: (record && record.prompt) || '',
+        prompt_uploaded_at: (record && record.prompt_uploaded_at) || '',
+        prompt_updated_at: (record && record.prompt_updated_at) || '',
         source: 'live',
         source_label: job.internal_name && job.internal_name !== name ? `OpenClaw job "${job.internal_name}"` : 'OpenClaw cron inventory',
         synced_at: snapshot.updated_at || '',
@@ -864,13 +882,14 @@
           synced_at: nowIso,
         };
         if (comparable(next) === comparable(current)) { summary.unchanged++; records[at] = { ...current, synced_at: nowIso }; continue; }
-        records[at] = { ...next, updated_at: nowIso };
+        records[at] = stampPromptChange({ ...next, updated_at: nowIso }, current, nowIso);
         summary.updated++;
       } else {
         records.push({
           ...draft, id: newId(), source: 'imported',
           source_label: sourceLabel || draft.source_label, archive_id: archiveId || draft.archive_id,
           synced_at: nowIso, created_at: nowIso, updated_at: nowIso,
+          prompt_uploaded_at: draft.prompt ? nowIso : '', prompt_updated_at: draft.prompt ? nowIso : '',
         });
         index.set(key, records.length - 1);
         summary.created++;
@@ -937,7 +956,7 @@
     parseCron, isValidCron, nextCronRun, describeCron,
     normalizeSchedule, describeSchedule, nextRun,
     normalizeWorkflow, normalizeRun, executionState, deliveryState, dedupeKey, inferCategory, providerKey,
-    mergeOpenClaw, workflowHealth, detectOverlaps, buildDashboard,
+    stampPromptChange, mergeOpenClaw, workflowHealth, detectOverlaps, buildDashboard,
     parseImport, mergeImport, fromLegacySchedule,
     formatInZone, relative,
   };

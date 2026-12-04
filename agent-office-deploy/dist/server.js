@@ -7070,7 +7070,9 @@ const server = http.createServer(async (req, res) => {
           const patch = Object.fromEntries(editable.filter(key => key in input).map(key => [key, input[key]]));
           let updated;
           try {
-            updated = workflowDashboard.normalizeWorkflow({ ...base, ...patch, updated_at: new Date().toISOString() });
+            const nowIso = new Date().toISOString();
+            updated = workflowDashboard.stampPromptChange(
+              workflowDashboard.normalizeWorkflow({ ...base, ...patch, updated_at: nowIso }), base, nowIso);
           } catch (error) { return { status: 400, body: { error: error.message } }; }
           updated.id = base.id;
           if (index >= 0) store.records[index] = updated; else store.records.push(updated);

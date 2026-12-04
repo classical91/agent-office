@@ -288,6 +288,16 @@ test('the earlier tracked schedules carry over once as manual workflows', async 
     const id = dashboard.workflows[0].id;
     const edited = await call(server, 'PATCH', `/api/workflows/${id}`, { enabled: false });
     assert.equal(edited.body.enabled, false);
+    // The carried-over notes are the prompt, stamped as uploaded when migrated.
+    const uploadedAt = dashboard.workflows[0].prompt_uploaded_at;
+    assert.ok(uploadedAt);
+    assert.equal(dashboard.workflows[0].prompt_updated_at, uploadedAt);
+    const untouched = (await call(server, 'PATCH', `/api/workflows/${id}`, { purpose: 'Mornings', prompt: 'from Claude' })).body;
+    assert.equal(untouched.prompt_updated_at, uploadedAt, 'saving the same prompt is not an update');
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const reworded = (await call(server, 'PATCH', `/api/workflows/${id}`, { prompt: 'Write the morning brief' })).body;
+    assert.equal(reworded.prompt_uploaded_at, uploadedAt, 'the first upload time is kept');
+    assert.ok(reworded.prompt_updated_at > uploadedAt, 'a changed prompt is stamped as updated');
     const removed = await call(server, 'DELETE', `/api/workflows/${id}`);
     assert.match(removed.body.note, /dashboard only/);
   } finally { stop(server); }
