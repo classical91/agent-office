@@ -1712,6 +1712,14 @@ Dropbox-related variables:
 - `CALENDAR_WELLNESS_SYNC_INTERVAL_MS` — how often workouts and meals are
   written into Google Calendar (default `900000`, 15 minutes; minimum one
   minute; `0` turns the automatic pass off and leaves **Sync to Google now**).
+- `CLIENT_IP_HEADER` — which forwarding header names the client for the
+  login, phone-inbox and visitor throttles (see below). Leave it unset on
+  Railway.
+- `SHUTDOWN_TIMEOUT_MS` — how long a `SIGTERM` waits for in-flight requests and
+  a running timer cycle before exiting anyway (default `8000`). Keep it below
+  the deployment's draining time (15s, see below).
+- `POSTGRES_CONNECT_TIMEOUT_MS` — how long a request waits for a database
+  connection before failing (default `10000`).
 - `RESET_TIMER_ALLOW_LOOPBACK_WEBHOOKS` — **local testing only.** Set to
   `yes-allow-loopback-webhooks-for-local-tests` it lets the timer processor
   deliver to `127.0.0.1` / `localhost` as well as Pushcut, which is how the test
@@ -1743,6 +1751,22 @@ address buy a five-minute timeout, during which even the correct passphrase is
 refused. A successful login clears the count. This is the same treatment the
 phone inbox gives a bad token.
 
+**Whose address it is.** The address a throttle counts against is never simply
+whatever a request's headers claim. On Railway it is `X-Real-IP`, which the edge
+documents as the client's address; `X-Forwarded-For` is ignored there, because
+its first entry is the one a caller writes for themselves. Anywhere else no
+header is trusted and the socket's peer is used. `CLIENT_IP_HEADER` overrides
+that behind some other proxy: `x-real-ip`, `x-forwarded-for` (its *last*
+entry — the one the proxy itself appended) or `none`. A missing or malformed
+value falls back to the socket address.
+
+**Revoking a session.** Sessions are signed tokens with a 12-hour lifetime and
+no server-side record, so logging out clears the browser's cookies but cannot
+recall a token that was copied out of one. To end every session at once —
+a lost phone, a token pasted somewhere it should not have been — rotate
+`SESSION_SECRET` and redeploy: every token signed with the old value stops
+working.
+
 **Two cookies, one session.** `agent_office_session` carries a signed,
 time-limited token and is `HttpOnly`, so no script can read it — which left a
 page with no way to know
@@ -1762,6 +1786,37 @@ It carries one more value, `open`, set only on an ungated host: it says *there
 is no gate here*, so a dev box does not flash a login panel while it waits to
 be told there is nothing to log into. A configured instance never sets it, and
 takes it back on the next check if a browser turns up holding one.
+
+### Health checks and shutdown
+
+`GET /healthz` is public and answers only whether this instance can serve:
+`200 {"ok":true,"database":"ok"}`, or `503` while it is starting, while it is
+shutting down, or when its storage does not answer within two seconds
+(`{"ok":false,"database":"unavailable"}`). On PostgreSQL that is one `SELECT 1`;
+on file storage there is nothing to check. Point Railway's deploy-time health
+check at it (Service → Settings → Healthcheck Path, `/healthz`) so a deployment
+that cannot reach its database never takes traffic, and set the draining time
+to 15 seconds. `railway.json` carries both, but Railway stopped reading Config
+as Code files on 2026-12-01, so set them in the dashboard (or in
+`.railway/railway.ts`) as well. Railway does not keep calling the health check
+after a deploy is live.
+
+On `SIGTERM` (Railway retiring a deployment) or `SIGINT` the server stops
+listening, stops the visitor-prune, Countdown Timer and wellness-sync timers,
+answers any request that still arrives on an open connection with `503`, lets
+requests already running finish, waits for a timer cycle in progress, closes
+the PostgreSQL pool, and exits `0` — or `1` if that took longer than
+`SHUTDOWN_TIMEOUT_MS`. A Countdown Timer is recorded as sent only once Pushcut
+has answered, and a workflow-verification receipt is claimed under a lease, so
+work cut short is picked up again by the next process rather than marked done.
+
+An idle database connection that drops — a Postgres restart is enough — used to
+raise an unhandled `error` event on the pool and take the process down with it.
+It is now logged once as `PostgreSQL: unavailable — …` (message and error code
+only; the connection string and password are redacted), the pool replaces the
+connection, and the next successful check logs `PostgreSQL: connection
+recovered.` In production a database that is unreachable at startup still
+stops the process: it never falls back to file storage.
 
 ### Database TLS
 

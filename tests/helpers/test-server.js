@@ -65,6 +65,7 @@ async function waitForReady(child, origin, readyPath) {
  * @param {(port: number) => object} options.buildEnv
  *        Called per attempt so each retry gets its own port in the environment.
  * @param {string} [options.readyPath]  Endpoint polled until it returns 2xx.
+ * @param {'ignore'|'pipe'} [options.stdio]  'pipe' to read the server's log.
  * @returns {Promise<{child: import('node:child_process').ChildProcess, origin: string, port: number}>}
  */
 async function startTestServer(options) {
@@ -77,7 +78,7 @@ async function startTestServer(options) {
     const child = spawn(process.execPath, [options.serverPath], {
       cwd: options.cwd,
       env: options.buildEnv(port),
-      stdio: 'ignore',
+      stdio: options.stdio || 'ignore',
       windowsHide: true,
     });
 
