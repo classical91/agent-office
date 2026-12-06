@@ -4,6 +4,8 @@
     "builder": "NIXPACKS"
   },
   "deploy": {
-    "startCommand": "node agent-office-deploy/dist/server.js"
+    "startCommand": "node agent-office-deploy/dist/server.js",
+    "healthcheckPath": "/healthz",
+    "drainingSeconds": "15"
   }
 }
