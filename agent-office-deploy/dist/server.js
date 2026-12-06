@@ -8,6 +8,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
 const net = require('net');
+const zlib = require('zlib');
 const agentMeta = require('./calendar-agent-meta.js');
 const scheduling = require('./calendar-scheduling.js');
 const googleSync = require('./calendar-google-sync.js');
@@ -788,6 +789,14 @@ function validateProjectInput(input, partial = false) {
   ['description', 'github_repo', 'railway_url', 'local_path', 'status', 'current_branch', 'last_commit', 'next_action'].forEach(key => {
     if (input[key] !== undefined) value[key] = cleanText(input[key], key === 'description' ? 2000 : 500);
   });
+  // Project Rooms renders these two as links. A javascript: or data: address
+  // there would run in the Office's origin on a click, so any scheme other
+  // than http(s) is refused; a bare "github.com/..." is still kept as text.
+  for (const [key, label] of [['github_repo', 'GitHub repo'], ['railway_url', 'Deploy URL']]) {
+    if (value[key] && /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value[key]) && !/^https?:\/\//i.test(value[key])) {
+      return { ok: false, error: `${label} must be an http:// or https:// address.` };
+    }
+  }
   if (!partial && !value.slug) value.slug = normalizeIdPart(name);
   return { ok: true, value };
 }
@@ -853,6 +862,20 @@ function requireDropsAuth(res, req) {
   setSessionCookies(res, activeSession.token, Math.floor(SESSION_TTL_MS / 1000));
 
   return activeSession;
+}
+
+// Headers every response carries. Nothing here is meant to be framed, so no
+// other site can load a signed-in page under a decoy and steer clicks onto it;
+// a response is never sniffed into a type it was not sent as; and a link out
+// of the Office does not carry its paths and query strings in the Referer.
+// HSTS is only sent by a deployment - browsers ignore it over plain http, and a
+// laptop has no business telling them to remember it.
+function applySecurityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (IS_DEPLOYED) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 }
 
 function applyCorsHeaders(req, res) {
@@ -3128,10 +3151,85 @@ function isPageRequest(filePath) {
   return ext === '' || ext === '.html';
 }
 
+// Static files used to go out whole on every navigation: "no-cache" asks the
+// browser to revalidate, but with no validator it had nothing to revalidate
+// with, so each page load re-downloaded 400-600 KB uncompressed. Each file now
+// carries an ETag (answered with 304 when it has not changed) and text goes out
+// gzipped. Both are kept per file until its mtime or size changes; the
+// allowlist in static-files.js bounds how many files that can be.
+const STATIC_GZIP_MIN_BYTES = 1024;
+const staticFileCache = new Map();
+
+async function loadStaticFile(filePath) {
+  const stat = await fs.stat(filePath);
+  if (!stat.isFile()) throw Object.assign(new Error('Not a file'), { code: 'ENOENT' });
+  const cached = staticFileCache.get(filePath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached;
+  const data = await fs.readFile(filePath);
+  const entry = {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    data,
+    // Weak, because the gzipped and plain bodies share it.
+    etag: `W/"${crypto.createHash('sha1').update(data).digest('base64url')}"`,
+    gzip: null,
+  };
+  staticFileCache.set(filePath, entry);
+  return entry;
+}
+
+function etagMatches(header, etag) {
+  if (!header) return false;
+  return String(header).split(',').some(tag => {
+    const candidate = tag.trim();
+    return candidate === '*' || candidate.replace(/^W\//, '') === etag.replace(/^W\//, '');
+  });
+}
+
+function isCompressibleType(contentType) {
+  return /^(text\/|application\/(json|javascript)|image\/svg\+xml)/.test(contentType);
+}
+
+function sendStaticFile(req, res, file, contentType, cacheControl) {
+  const headers = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    ETag: file.etag,
+    Vary: 'Accept-Encoding',
+  };
+  if (etagMatches(req.headers['if-none-match'], file.etag)) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  let body = file.data;
+  if (
+    body.length >= STATIC_GZIP_MIN_BYTES
+    && isCompressibleType(contentType)
+    && /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))
+  ) {
+    if (!file.gzip) file.gzip = zlib.gzipSync(body);
+    body = file.gzip;
+    headers['Content-Encoding'] = 'gzip';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(body);
+}
+
 async function handleStatic(req, res, pathname) {
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    // A malformed escape (/%E0%A4%A) is a bad request, not a server fault.
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end('Bad Request');
+    return;
+  }
   const relativePath = pathname === '/' || pathname === '/index.html'
     ? 'index.html'
-    : decodeURIComponent(pathname).replace(/^\/+/, '');
+    : decodedPath.replace(/^\/+/, '');
   const filePath = path.normalize(path.join(__dirname, relativePath));
 
   if (filePath !== __dirname && !filePath.startsWith(__dirname + path.sep)) {
@@ -3146,17 +3244,19 @@ async function handleStatic(req, res, pathname) {
     if (!isServableStaticPath(path.relative(__dirname, filePath))) {
       throw Object.assign(new Error('Not a static asset'), { code: 'ENOENT' });
     }
-    const data = await fs.readFile(filePath);
+    const file = await loadStaticFile(filePath);
 
     // Static assets carried no cache headers at all, so browsers fell back to
     // heuristic caching and the ?v= query was the only cache-buster — forget to
     // bump it and a stale stylesheet pairs with fresh markup. Revalidate
-    // instead; these files are small and this app is single-user.
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[path.extname(filePath)] || 'text/plain; charset=utf-8',
-      'Cache-Control': pathname === '/platform-watch.html' ? 'no-store' : 'no-cache',
-    });
-    res.end(data);
+    // instead, against the ETag sendStaticFile attaches.
+    sendStaticFile(
+      req,
+      res,
+      file,
+      MIME_TYPES[path.extname(filePath)] || 'text/plain; charset=utf-8',
+      pathname === '/platform-watch.html' ? 'no-store' : 'no-cache',
+    );
   } catch (error) {
     // Every miss used to answer with index.html at 200, assets included. A
     // half-deployed build then failed silently: the browser asked for
@@ -3172,12 +3272,8 @@ async function handleStatic(req, res, pathname) {
     }
 
     try {
-      const data = await fs.readFile(path.join(__dirname, 'index.html'));
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-      });
-      res.end(data);
+      const file = await loadStaticFile(path.join(__dirname, 'index.html'));
+      sendStaticFile(req, res, file, 'text/html; charset=utf-8', 'no-cache');
     } catch (fallbackError) {
       sendJson(res, 500, { error: 'Unable to load application shell.' });
     }
@@ -6772,6 +6868,7 @@ const server = http.createServer(async (req, res) => {
   }
   trackRequest(res);
 
+  applySecurityHeaders(res);
   applyCorsHeaders(req, res);
 
   // The tracker script runs on whichever sites you put it on, so its one

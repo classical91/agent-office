@@ -30,6 +30,15 @@
     </article>`;
   }
 
+  // Only a web address becomes a link. A javascript: or data: value stored
+  // before the server checked these would otherwise run in the Office's own
+  // origin when clicked; anything that is not http(s) is shown as text.
+  function projectLink(url, label) {
+    if (!url) return 'not set';
+    if (!/^https?:\/\//i.test(url)) return escHTML(url);
+    return `<a href="${escAttr(url)}" target="_blank" rel="noopener noreferrer" class="ops-link">${label}</a>`;
+  }
+
   function renderOverview(project) {
     if (!project) {
       return '<div class="ops-card"><div class="ops-meta">Create a project room to gather tasks, links, notes, and deployment context.</div></div>';
@@ -43,8 +52,8 @@
         <div class="ops-kpi"><strong>${related.filter(d => d.priority === 'urgent').length}</strong><span>Urgent</span></div>
         <div class="ops-kpi"><strong>${related.filter(d => d.status === 'ready_to_deploy').length}</strong><span>Ready to deploy</span></div>
       </div>
-      <div class="ops-meta">GitHub: ${project.github_repo ? `<a href="${escAttr(project.github_repo)}" target="_blank" class="ops-link">open repo</a>` : 'not set'}</div>
-      <div class="ops-meta">Railway: ${project.railway_url ? `<a href="${escAttr(project.railway_url)}" target="_blank" class="ops-link">open deploy</a>` : 'not set'}</div>
+      <div class="ops-meta">GitHub: ${projectLink(project.github_repo, 'open repo')}</div>
+      <div class="ops-meta">Railway: ${projectLink(project.railway_url, 'open deploy')}</div>
       <div class="ops-meta">Local path: ${escHTML(project.local_path || 'not set')}</div>
       <div class="ops-meta">Last commit: ${escHTML(project.last_commit || 'unknown')}</div>
       <h3 class="ops-heading--spaced">Open Tasks</h3>
