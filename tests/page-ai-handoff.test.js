@@ -87,6 +87,7 @@ test('audit handoff exports filtered full records, custom request, clipboard and
   const all = await readSnapshot(page);
   assert.ok(all.audits.length > 1);
   const project = all.audits[0].project;
+  await page.locator('#filterToggle').click();
   await page.selectOption('#projectFilter', project);
   const snapshot = await readSnapshot(page);
   assert.deepEqual(snapshot.audits, all.audits.filter(audit => audit.project === project));
@@ -109,6 +110,28 @@ test('audit handoff exports filtered full records, custom request, clipboard and
   const empty = await readSnapshot(page);
   assert.equal(empty.matchingAudits, 0);
   assert.deepEqual(empty.audits, []);
+});
+
+test('audit search and filters hide behind a toggle on mobile', async t => {
+  if (skipReason) return t.skip(skipReason);
+  const page = await openPage(t, '/audits.html');
+  const toggle = page.locator('#filterToggle');
+  assert.equal(await page.locator('#search').isVisible(), false);
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#search').isVisible(), true);
+  await page.selectOption('#yearFilter', { index: 1 });
+  await page.fill('#search', 'audit');
+  await toggle.click();
+  assert.equal(await page.locator('#search').isVisible(), false);
+  assert.equal(await page.locator('#filterBadge').textContent(), '2');
+  if (process.env.AUDIT_SHOT_DIR) await page.screenshot({ path: path.join(process.env.AUDIT_SHOT_DIR, 'closed.png') });
+  await toggle.click();
+  if (process.env.AUDIT_SHOT_DIR) await page.screenshot({ path: path.join(process.env.AUDIT_SHOT_DIR, 'open.png') });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  assert.equal(await toggle.isVisible(), false);
+  assert.equal(await page.locator('#search').isVisible(), true);
 });
 
 test('blocked clipboard selects the prompt and offers a manual fallback', async t => {
