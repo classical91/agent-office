@@ -367,7 +367,11 @@ switchView('audits', document.querySelector('.nav-item.active'));
     const visible = AUDITS.slice().sort(function (a, b) {
       return auditDate(a.auditedAt) - auditDate(b.auditedAt);
     }).filter(function (audit) {
-      const haystack = JSON.stringify(audit).toLowerCase();
+      // priorityRanking lists other repositories to audit next, so leave it
+      // out: searching "flashcard" should not match a FarmBot audit.
+      const haystack = JSON.stringify(audit, function (key, value) {
+        return key === "priorityRanking" ? undefined : value;
+      }).toLowerCase();
       return (!query || haystack.indexOf(query) !== -1) &&
         (project === "all" || audit.project === project) &&
         (year === "all" || String(auditDate(audit.auditedAt).getFullYear()) === year);
