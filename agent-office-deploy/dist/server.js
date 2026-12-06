@@ -326,6 +326,21 @@ function issueSession(res) {
   setSessionCookies(res, token, Math.floor(SESSION_TTL_MS / 1000));
 }
 
+// fs.writeFile truncates the file before it writes, so a read that lands in
+// between sees an empty or half-written file and JSON.parse throws. Write a
+// sibling temp file and rename it over the target instead: rename is atomic on
+// one filesystem, so a reader sees the old contents or the new, never neither.
+async function writeFileAtomic(filePath, data, options) {
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await fs.writeFile(tempPath, data, options);
+    await fs.rename(tempPath, filePath);
+  } catch (error) {
+    await fs.unlink(tempPath).catch(() => undefined);
+    throw error;
+  }
+}
+
 function queueFileWrite(filePath, task) {
   const previous = fileWriteQueues.get(filePath) || Promise.resolve();
   const operation = previous.catch(() => undefined).then(task);
@@ -965,7 +980,7 @@ async function loadDropsFromFile() {
 
 async function saveDropsToFile(drops) {
   await queueFileWrite(DROPS_FILE, () =>
-    fs.writeFile(DROPS_FILE, JSON.stringify(drops, null, 2), 'utf8')
+    writeFileAtomic(DROPS_FILE, JSON.stringify(drops, null, 2), 'utf8')
   );
 }
 
@@ -982,7 +997,7 @@ async function loadMemoriesFromFile() {
 
 async function saveMemoriesToFile(memories) {
   await queueFileWrite(MEMORIES_FILE, () =>
-    fs.writeFile(MEMORIES_FILE, JSON.stringify(memories, null, 2), 'utf8')
+    writeFileAtomic(MEMORIES_FILE, JSON.stringify(memories, null, 2), 'utf8')
   );
 }
 
@@ -999,7 +1014,7 @@ async function loadProjectsFromFile() {
 
 async function saveProjectsToFile(projects) {
   await queueFileWrite(PROJECTS_FILE, () =>
-    fs.writeFile(PROJECTS_FILE, JSON.stringify(projects, null, 2), 'utf8')
+    writeFileAtomic(PROJECTS_FILE, JSON.stringify(projects, null, 2), 'utf8')
   );
 }
 
@@ -1016,7 +1031,7 @@ async function loadStreaksFromFile() {
 
 async function saveStreaksToFile(streaks) {
   await queueFileWrite(STREAKS_FILE, () =>
-    fs.writeFile(STREAKS_FILE, JSON.stringify(streaks, null, 2), 'utf8')
+    writeFileAtomic(STREAKS_FILE, JSON.stringify(streaks, null, 2), 'utf8')
   );
 }
 
@@ -1033,7 +1048,7 @@ async function loadCountdownsFromFile() {
 
 async function saveCountdownsToFile(rows) {
   await queueFileWrite(COUNTDOWNS_FILE, () =>
-    fs.writeFile(COUNTDOWNS_FILE, JSON.stringify(rows, null, 2), 'utf8')
+    writeFileAtomic(COUNTDOWNS_FILE, JSON.stringify(rows, null, 2), 'utf8')
   );
 }
 
@@ -1050,7 +1065,7 @@ async function loadStreakDaysFromFile() {
 
 async function saveStreakDaysToFile(days) {
   await queueFileWrite(STREAK_DAYS_FILE, () =>
-    fs.writeFile(STREAK_DAYS_FILE, JSON.stringify(days, null, 2), 'utf8')
+    writeFileAtomic(STREAK_DAYS_FILE, JSON.stringify(days, null, 2), 'utf8')
   );
 }
 
@@ -1067,7 +1082,7 @@ async function loadVisitsFromFile() {
 
 async function saveVisitsToFile(visits) {
   await queueFileWrite(VISITS_FILE, () =>
-    fs.writeFile(VISITS_FILE, JSON.stringify(visits, null, 2), 'utf8')
+    writeFileAtomic(VISITS_FILE, JSON.stringify(visits, null, 2), 'utf8')
   );
 }
 
@@ -1084,7 +1099,7 @@ async function loadAgentsFromFile() {
 
 async function saveAgentsToFile(agents) {
   await queueFileWrite(AGENTS_FILE, () =>
-    fs.writeFile(AGENTS_FILE, JSON.stringify(agents, null, 2), 'utf8')
+    writeFileAtomic(AGENTS_FILE, JSON.stringify(agents, null, 2), 'utf8')
   );
 }
 
@@ -1101,7 +1116,7 @@ async function loadAppSettingsFromFile() {
 
 async function saveAppSettingsToFile(settings) {
   await queueFileWrite(APP_SETTINGS_FILE, () =>
-    fs.writeFile(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2), {
+    writeFileAtomic(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2), {
       encoding: 'utf8',
       mode: 0o600,
     })
@@ -1224,7 +1239,7 @@ async function loadCalendarEventsFromFile() {
 
 async function saveCalendarEventsToFile(events) {
   await queueFileWrite(CALENDAR_EVENTS_FILE, () =>
-    fs.writeFile(CALENDAR_EVENTS_FILE, JSON.stringify(events, null, 2), 'utf8')
+    writeFileAtomic(CALENDAR_EVENTS_FILE, JSON.stringify(events, null, 2), 'utf8')
   );
 }
 
@@ -1242,7 +1257,7 @@ async function loadDisabledRecurringSeriesFromFile() {
 async function saveDisabledRecurringSeriesToFile(seriesIds) {
   const uniqueSeries = Array.from(new Set((seriesIds || []).filter(isValidRecurringSeriesId))).sort();
   await queueFileWrite(CALENDAR_DISABLED_RECURRING_FILE, () =>
-    fs.writeFile(CALENDAR_DISABLED_RECURRING_FILE, JSON.stringify(uniqueSeries, null, 2), 'utf8')
+    writeFileAtomic(CALENDAR_DISABLED_RECURRING_FILE, JSON.stringify(uniqueSeries, null, 2), 'utf8')
   );
 }
 
@@ -1262,7 +1277,7 @@ async function saveRecurringOverridesToFile(overrides) {
     .filter(item => isValidRecurringSeriesId(item.series_id || item.seriesId))
     .map(item => Object.assign({}, item, { series_id: item.series_id || item.seriesId }));
   await queueFileWrite(CALENDAR_RECURRING_OVERRIDES_FILE, () =>
-    fs.writeFile(CALENDAR_RECURRING_OVERRIDES_FILE, JSON.stringify(normalized, null, 2), 'utf8')
+    writeFileAtomic(CALENDAR_RECURRING_OVERRIDES_FILE, JSON.stringify(normalized, null, 2), 'utf8')
   );
 }
 
@@ -8597,6 +8612,22 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && pathname === '/api/calendar/status') {
       const activeSession = getSession(req);
+      // A locked caller learns the lock state and nothing about the Google
+      // connection behind it: not the last sync time, not Google's error text,
+      // not this deployment's OAuth redirect. It also does not get to make the
+      // server spend a token refresh against Google on every anonymous request.
+      // Same rule requireOfficeAuth applies, so "locked" here means the
+      // calendar routes themselves would refuse this caller.
+      const gated = Boolean(PASSPHRASE_HASH) || IS_DEPLOYED;
+      if (gated && !activeSession) {
+        sendJson(res, 200, {
+          authRequired: Boolean(PASSPHRASE_HASH),
+          authenticated: false,
+          locked: true,
+          syncState: 'locked',
+        });
+        return;
+      }
       const googleConfigured = hasGcalClientCredentials();
       const connected = googleConfigured && await isGcalConnected();
       // A stored refresh token is not proof it still works - check it, so the
