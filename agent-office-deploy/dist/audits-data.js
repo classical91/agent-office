@@ -949,5 +949,63 @@ window.AUDITS = [
     "type": "Unpublished work audit",
     "auditedAt": "2026-07-29T23:09:47Z",
     "note": "Reviewed local-only and uncommitted Codex work across repositories."
+  },
+  {
+    "id": "flashcards-2026-12-06",
+    "project": "Flashcards",
+    "type": "GitHub repository audit",
+    "auditedAt": "2026-12-06T01:48:31Z",
+    "note": "Production storage can report healthy without a database. Build and lint passed. One Vancouver date test failed.",
+    "overallStatus": "Needs attention",
+    "repository": "classical91/flashcards",
+    "defaultBranch": "main",
+    "commit": "ecd844d2eb6bffeb24015a6e3d2b8dbca8d0f9a6",
+    "scope": "Reviewed the default branch, storage startup and readiness, browser persistence, date logic, dependency runtime requirements, and CI/deployment configuration. Ran local build, lint, tests and a production-mode readiness check. Live Railway and PostgreSQL behavior were outside this review.",
+    "reportSource": "On-demand Codex audit requested by the repository owner.",
+    "findings": {
+      "critical": [],
+      "high": [
+        {
+          "id": "FLASH-H1",
+          "classification": "Verified locally",
+          "summary": "With NODE_ENV=production, DATABASE_URL unset, and no memory opt-in, the service returns HTTP 200 from /api/health and selects volatile memory storage. The missing-pool path completes before the production check. Railway configuration also has no healthcheck path.",
+          "impact": "A misconfigured deployment can accept library changes that disappear after restart.",
+          "evidence": "https://github.com/classical91/flashcards/blob/ecd844d2eb6bffeb24015a6e3d2b8dbca8d0f9a6/server.mjs#L69-L158"
+        }
+      ],
+      "medium": [
+        {
+          "id": "FLASH-M1",
+          "classification": "Verified test failure",
+          "summary": "The Vancouver Card of the Day test expects a 2026 fall clock change. B.C. kept UTC−7 after March 2026. Node 24 with tzdata 2026e produced the correct local day and failed the stale assertion.",
+          "evidence": "https://github.com/classical91/flashcards/blob/ecd844d2eb6bffeb24015a6e3d2b8dbca8d0f9a6/src/lib/__tests__/dailyCardVancouver.test.ts#L38-L44"
+        },
+        {
+          "id": "FLASH-M2",
+          "classification": "Verified source finding",
+          "summary": "Core library and progress reads access localStorage outside their error handlers. If the browser denies storage access, initialization can throw. Storage write failures are silently ignored, leaving local-only users unaware that edits may not survive reload.",
+          "evidence": "https://github.com/classical91/flashcards/blob/ecd844d2eb6bffeb24015a6e3d2b8dbca8d0f9a6/src/lib/storage.ts#L117-L139"
+        }
+      ],
+      "low": [
+        {
+          "id": "FLASH-L1",
+          "classification": "Verified documentation mismatch",
+          "summary": "The README lists Node 18+, but the locked ESLint version requires Node 20.19+, 22.13+, or 24+. CI uses Node 20.",
+          "evidence": "https://github.com/classical91/flashcards/blob/ecd844d2eb6bffeb24015a6e3d2b8dbca8d0f9a6/README.md#L84-L95"
+        }
+      ]
+    },
+    "recommendedFixes": [
+      "Reject missing durable storage in production unless memory use is explicitly enabled. Configure Railway to check readiness and add a startup regression test.",
+      "Update the Vancouver timezone regression for permanent UTC−7 and align timezone data in CI and production.",
+      "Handle blocked local storage reads and tell users when local persistence fails.",
+      "Document the supported Node versions."
+    ],
+    "checks": [
+      "Node 24.22.3 and tzdata 2026e. npm ci, production build and lint passed. Tests: 335 passed, 1 failed.",
+      "Local production-mode health check with DATABASE_URL unset and ALLOW_MEMORY_STORAGE absent returned HTTP 200 and reported memory storage.",
+      "B.C. timezone change: https://news.gov.bc.ca/releases/2026AG0013-000209."
+    ]
   }
 ];
