@@ -502,7 +502,11 @@ Office metadata, launch work, report live status, and keep its result.
 `configured`, `connected`, `lastSyncedAt`, `syncState`, `error`
 (the older `googleConfigured` / `tokenValid` keys are still returned for
 compatibility). `syncState` is one of `unconfigured`, `disconnected`,
-`auth-error`, `healthy`. `/api/calendar/events` adds an explicit
+`auth-error`, `healthy`. A caller without an Office session (on a host that
+has a passphrase, or any deployed host) gets only
+`{ authRequired, authenticated: false, locked: true, syncState: "locked" }` —
+no sync time, no Google error text, no redirect URI — and does not cause a
+Google token refresh. `/api/calendar/events` adds an explicit
 `calendarState`: `disconnected`, `local-only`, `connected-empty`,
 `connected-with-events` or `sync-error`, so a connected but empty calendar can
 never be confused with a broken sync. The OAuth request asks only for Calendar
@@ -1817,6 +1821,25 @@ only; the connection string and password are redacted), the pool replaces the
 connection, and the next successful check logs `PostgreSQL: connection
 recovered.` In production a database that is unreachable at startup still
 stops the process: it never falls back to file storage.
+
+### Run exactly one instance
+
+Agent Office is a single-process app. Keep the Railway service at **one
+replica**, and leave deployment overlap at its default of zero. Sessions are
+signed cookies and survive a second process, but these do not:
+
+- **Countdown Timers.** The processor's "already running" guard is in memory,
+  and Pushcut is called before the fired state is written to Postgres. Two
+  processes can both see a due timer and both send the notification.
+- **Calendar event metadata.** It is cached in memory after the first read and
+  written back as one JSON object, so a second process can overwrite edits the
+  first one made.
+- **Rate limits** (login attempts, visitor tracking) are counted per process, so
+  each replica would allow its own full budget.
+
+Running more than one replica would mean claiming each `(timer, resetAt)` pair
+atomically in Postgres before sending, storing event metadata as one row per
+event, and moving the rate-limit counters into the database.
 
 ### Database TLS
 

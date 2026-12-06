@@ -200,7 +200,32 @@ test('calendar status stays public so a locked client knows to ask for the passp
   const payload = await response.json();
   assert.equal(payload.authRequired, true);
   assert.equal(payload.authenticated, false);
-  // Identity is not part of the status contract, even as a nullable field.
+  assert.equal(payload.locked, true);
+  // A locked caller learns the lock and nothing about the Google connection
+  // behind it. Identity is not part of the status contract at all, and the
+  // sync time, Google's error text and the OAuth redirect stay behind the lock.
+  for (const key of [
+    'accountEmail', 'account', 'configured', 'connected', 'googleConfigured',
+    'tokenValid', 'tokenError', 'error', 'lastSyncedAt', 'redirectUri',
+  ]) {
+    assert.equal(key in payload, false, `anonymous calendar status must not include ${key}`);
+  }
+});
+
+test('calendar status gives a signed-in caller the full connection picture', async t => {
+  const server = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE } });
+  t.after(() => server.child.kill());
+
+  const cookie = await unlock(server.origin);
+  const response = await fetch(`${server.origin}/api/calendar/status`, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.authenticated, true);
+  assert.equal(payload.locked, undefined);
+  assert.equal(payload.configured, true);
+  assert.equal(payload.connected, false);
+  assert.equal(payload.syncState, 'disconnected');
+  assert.equal(typeof payload.redirectUri, 'string');
   assert.equal('accountEmail' in payload, false);
   assert.equal('account' in payload, false);
 });

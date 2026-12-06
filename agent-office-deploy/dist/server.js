@@ -8597,6 +8597,22 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && pathname === '/api/calendar/status') {
       const activeSession = getSession(req);
+      // A locked caller learns the lock state and nothing about the Google
+      // connection behind it: not the last sync time, not Google's error text,
+      // not this deployment's OAuth redirect. It also does not get to make the
+      // server spend a token refresh against Google on every anonymous request.
+      // Same rule requireOfficeAuth applies, so "locked" here means the
+      // calendar routes themselves would refuse this caller.
+      const gated = Boolean(PASSPHRASE_HASH) || IS_DEPLOYED;
+      if (gated && !activeSession) {
+        sendJson(res, 200, {
+          authRequired: Boolean(PASSPHRASE_HASH),
+          authenticated: false,
+          locked: true,
+          syncState: 'locked',
+        });
+        return;
+      }
       const googleConfigured = hasGcalClientCredentials();
       const connected = googleConfigured && await isGcalConnected();
       // A stored refresh token is not proof it still works - check it, so the
