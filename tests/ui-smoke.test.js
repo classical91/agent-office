@@ -1155,6 +1155,10 @@ test('pausing workouts or meals hides their previews, and needs no previews on',
       googleSync: { auto: true, intervalMs: 900000, paused, last: null },
     },
   }));
+  // Real countdowns (subscription renewals and the like) can land on the
+  // same day and push the previews behind "+N more" in the month cell, so
+  // the test keeps that day to itself.
+  await page.route('**/api/calendar/countdowns?*', route => route.fulfill({ json: { items: [], upcoming: [] } }));
   await page.route('**/api/calendar/wellness/sync/pause', async route => {
     paused = { ...paused, ...route.request().postDataJSON() };
     await route.fulfill({ json: { paused } });

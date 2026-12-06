@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="shared.css?v=folder-delete-20261117"/>
-<link rel="stylesheet" href="hub-pages.css?v=hub-pages-20261029"/>
+<link rel="stylesheet" href="hub-pages.css?v=hub-pages-20261206"/>
 <!-- Restores the saved theme, sidebar state and focus mode before first paint,
      so no page flashes the default accent, a full-width sidebar, or the chrome
      of a page that opens in Focus Mode. ACCENTS mirrors THEMES in
@@ -209,8 +209,11 @@
         </div>
       </div>
 
-      <section aria-label="Audit filters">
-        <div class="audit-toolbar">
+      <section class="audit-filters" aria-label="Audit filters">
+        <button class="ao-btn audit-filter-toggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="auditToolbar">
+          <span>&#128269; Search &amp; filters</span><span class="audit-filter-badge" id="filterBadge" hidden></span>
+        </button>
+        <div class="audit-toolbar" id="auditToolbar">
           <input class="ao-input" id="search" type="search" placeholder="Search audits…" autocomplete="off" aria-label="Search audits"/>
           <select class="ao-select" id="projectFilter" aria-label="Filter by project">
             <option value="all">All projects</option>
@@ -393,10 +396,31 @@ switchView('audits', document.querySelector('.nav-item.active'));
     if (wanted && projects.indexOf(wanted) !== -1) projectEl.value = wanted;
   } catch (error) {}
 
+  // On narrow screens the filters sit behind a toggle button; the badge
+  // shows how many are active while they are collapsed.
+  const filtersEl = document.querySelector(".audit-filters");
+  const toggleEl = document.getElementById("filterToggle");
+  const badgeEl = document.getElementById("filterBadge");
+  function setFiltersOpen(open) {
+    filtersEl.classList.toggle("is-open", open);
+    toggleEl.setAttribute("aria-expanded", String(open));
+  }
+  function updateBadge() {
+    const active = [searchEl.value.trim(), projectEl.value !== "all", yearEl.value !== "all"].filter(Boolean).length;
+    badgeEl.textContent = active;
+    badgeEl.hidden = active === 0;
+  }
+  toggleEl.addEventListener("click", function () {
+    const open = !filtersEl.classList.contains("is-open");
+    setFiltersOpen(open);
+    if (open) searchEl.focus();
+  });
+
   [searchEl, projectEl, yearEl].forEach(function (control) {
-    control.addEventListener(control.tagName === "INPUT" ? "input" : "change", render);
+    control.addEventListener(control.tagName === "INPUT" ? "input" : "change", function () { render(); updateBadge(); });
   });
   render();
+  updateBadge();
 })();
 </script>
 
