@@ -6,6 +6,6 @@
   "deploy": {
     "startCommand": "node agent-office-deploy/dist/server.js",
     "healthcheckPath": "/healthz",
-    "drainingSeconds": "15"
+    "drainingSeconds": 15
   }
 }
