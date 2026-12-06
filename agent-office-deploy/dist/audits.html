@@ -236,7 +236,7 @@
         <p class="ao-empty" id="empty" hidden>No audits match those filters.</p>
       </section>
 
-      <footer class="hub-footer">Audit history &middot; oldest first</footer>
+      <footer class="hub-footer">Audit history &middot; newest first, oldest at the bottom</footer>
     </div>
   </div>
 
@@ -365,7 +365,7 @@ switchView('audits', document.querySelector('.nav-item.active'));
     const project = projectEl.value;
     const year = yearEl.value;
     const visible = AUDITS.slice().sort(function (a, b) {
-      return auditDate(a.auditedAt) - auditDate(b.auditedAt);
+      return auditDate(b.auditedAt) - auditDate(a.auditedAt);
     }).filter(function (audit) {
       const haystack = JSON.stringify(audit).toLowerCase();
       return (!query || haystack.indexOf(query) !== -1) &&

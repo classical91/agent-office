@@ -89,7 +89,7 @@ test('audit handoff exports filtered full records, custom request, clipboard and
   const auditTimes = all.audits.map(audit => Date.parse(
     audit.auditedAt.length === 10 ? audit.auditedAt + 'T12:00:00' : audit.auditedAt
   ));
-  assert.deepEqual(auditTimes, auditTimes.slice().sort((a, b) => a - b));
+  assert.deepEqual(auditTimes, auditTimes.slice().sort((a, b) => b - a));
   const detailedAudit = all.audits.find(audit => audit.findings);
   assert.ok(detailedAudit);
   const project = detailedAudit.project;
