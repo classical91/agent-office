@@ -167,7 +167,13 @@
       <div class="nav-section">
         <div class="nav-heading">Tools &amp; insights</div>
         <div class="nav-items-wrap nav-open">
-          <a class="nav-item" href="http://127.0.0.1:18789/automations" data-icon="AT"><span class="nav-item-label">OpenClaw Automations</span></a>
+          <div class="nav-group">
+            <div class="nav-item nav-item-parent" data-nav-area="automations" data-nav-sub="automations" data-icon="AU" onclick="toggleNavSub(event, this)"><span class="nav-item-label">Automations</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Automations pages" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
+            <div class="nav-sub">
+              <a class="nav-item" href="http://127.0.0.1:18789/automations" data-icon="OA"><span class="nav-item-label">OpenClaw Automations</span></a>
+              <a class="nav-item" href="https://chatgpt.com/scheduled" target="_blank" rel="noopener" data-icon="CS"><span class="nav-item-label">ChatGPT Scheduled</span></a>
+            </div>
+          </div>
           <a class="nav-item" href="/dev.html" data-nav-area="intelligence" data-icon="DL"><span class="nav-item-label">Dev Links</span></a>
           <a class="nav-item" href="/dev.html#ai-usage" data-nav-area="intelligence" data-icon="UB"><span class="nav-item-label">Usage &amp; Billing</span></a>
           <a class="nav-item" href="/tools.html" data-nav-area="intelligence" data-icon="TC"><span class="nav-item-label">Tools &amp; Commands</span></a>
