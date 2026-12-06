@@ -871,3 +871,26 @@ test('a server without the loopback allowance sends nowhere but Pushcut', async 
   assert.equal(JSON.stringify(stored).includes(SECRET), true, 'the record keeps the credential the page needs');
   assert.equal(due.lastNotificationError.includes(SECRET), false, 'the error it shows does not');
 });
+
+test('a read that lands during a write never sees a half-written file', async t => {
+  // File storage used to truncate the settings file and then write it, so a
+  // GET arriving in between read an empty or partial file and answered 500.
+  // The processor rewrites this file on its own schedule, so a page polling
+  // it would hit that window sooner or later.
+  const server = await startServer();
+  t.after(() => stop(server));
+
+  const items = Array.from({ length: 100 }, (_, index) =>
+    timer({ id: `t${index}`, title: `Timer ${index} ${'x'.repeat(80)}`, resetAt: inHours(index + 1) })
+  );
+  const statuses = [];
+  for (let round = 0; round < 150; round += 1) {
+    const responses = await Promise.all([
+      putTimers(server, items),
+      ...Array.from({ length: 8 }, () => call(server, '/api/reset-timers')),
+    ]);
+    statuses.push(...responses.map(response => response.status));
+    await Promise.all(responses.map(response => response.arrayBuffer()));
+  }
+  assert.deepEqual([...new Set(statuses)], [200]);
+});
