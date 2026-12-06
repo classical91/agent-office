@@ -51,6 +51,9 @@ async function startServer(options = {}) {
     ].forEach(key => {
       delete environment[key];
     });
+    // These tests tell callers apart by X-Forwarded-For, so they say they sit
+    // behind a proxy that sets it; tests/client-ip.test.js covers the default.
+    environment.CLIENT_IP_HEADER = 'x-forwarded-for';
     Object.assign(environment, options.env || {});
     return environment;
   };
@@ -464,4 +467,127 @@ test('a hint that disagrees with a live session is put back in step', async t =>
   const hint = findCookie(checked, 'agent_office_signed_in');
   assert.ok(hint, 'the stale hint should be corrected, not left to paint the next load');
   assert.equal(cookieValue(hint), '1');
+});
+
+// -- Session tokens cannot be forged -------------------------------
+//
+// A session is a signed, self-contained token: nothing on the server records
+// it, so the signature is the only thing standing between a cookie someone
+// typed and the owner's data. These pin that down from the outside.
+
+const crypto = require('node:crypto');
+
+// The key a development instance signs with when no SESSION_SECRET is set.
+// Rebuilt here only to prove what a token needs: the right key, and a future
+// expiry. Anything less is refused.
+function devSigningKey(passphrase) {
+  const passphraseHash = crypto.createHash('sha256').update(passphrase, 'utf8').digest('hex');
+  return crypto.createHash('sha256').update(`agent-office-session:${passphraseHash}`, 'utf8').digest();
+}
+
+function signToken(key, claims) {
+  const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+  const signature = crypto.createHmac('sha256', key).update(payload, 'utf8').digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function readWith(origin, token) {
+  return fetch(`${origin}/api/config-files`, { headers: { Cookie: `agent_office_session=${token}` } });
+}
+
+test('a correctly signed, unexpired token is the one thing that opens the office', async t => {
+  const server = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE } });
+  t.after(() => server.child.kill());
+  const key = devSigningKey(PASSPHRASE);
+
+  const valid = signToken(key, { expiresAt: Date.now() + 60_000, nonce: 'a' });
+  assert.equal((await readWith(server.origin, valid)).status, 200, 'the reference token must work, or the rest proves nothing');
+
+  const expired = signToken(key, { expiresAt: Date.now() - 1000, nonce: 'b' });
+  assert.equal((await readWith(server.origin, expired)).status, 401, 'an expired token is refused even with a good signature');
+
+  const wrongKey = signToken(crypto.randomBytes(32), { expiresAt: Date.now() + 60_000, nonce: 'c' });
+  assert.equal((await readWith(server.origin, wrongKey)).status, 401, 'a token signed with any other key is refused');
+
+  const noExpiry = signToken(key, { nonce: 'd' });
+  assert.equal((await readWith(server.origin, noExpiry)).status, 401, 'a token without an expiry never lives forever');
+});
+
+test('editing a real session token invalidates it', async t => {
+  const server = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE } });
+  t.after(() => server.child.kill());
+
+  const session = await login(server.origin, PASSPHRASE, '203.0.113.60');
+  const token = cookieValue(findCookie(session, 'agent_office_session'));
+  assert.equal((await readWith(server.origin, token)).status, 200);
+
+  const [payload, signature] = token.split('.');
+  // Push the expiry out a year and keep the original signature.
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  const extended = Buffer.from(JSON.stringify({ ...claims, expiresAt: claims.expiresAt + 365 * 86_400_000 }), 'utf8')
+    .toString('base64url');
+  assert.equal((await readWith(server.origin, `${extended}.${signature}`)).status, 401, 'a rewritten payload must fail its signature');
+
+  const flipped = signature.slice(0, -2) + (signature.at(-2) === 'A' ? 'B' : 'A') + signature.at(-1);
+  assert.equal((await readWith(server.origin, `${payload}.${flipped}`)).status, 401, 'a changed signature must fail');
+  assert.equal((await readWith(server.origin, payload)).status, 401, 'a payload with no signature must fail');
+  assert.equal((await readWith(server.origin, `${token}.extra`)).status, 401, 'extra segments must fail');
+});
+
+test('a malformed cookie is refused, not turned into a server error', async t => {
+  const server = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE } });
+  t.after(() => server.child.kill());
+
+  const response = await fetch(`${server.origin}/api/config-files`, {
+    headers: { Cookie: 'agent_office_session=%E0%A4%A; other=%' },
+  });
+  assert.equal(response.status, 401);
+  const check = await fetch(`${server.origin}/api/session`, { headers: { Cookie: 'agent_office_session=%E0%A4%A' } });
+  assert.equal(check.status, 200);
+  assert.equal((await check.json()).authenticated, false);
+});
+
+test('a token from an instance with a different SESSION_SECRET is refused', async t => {
+  const first = await startServer({
+    env: { DROPS_PASSPHRASE: PASSPHRASE, SESSION_SECRET: 'first-office-session-secret-at-least-32-characters' },
+  });
+  const rotated = await startServer({
+    env: { DROPS_PASSPHRASE: PASSPHRASE, SESSION_SECRET: 'rotated-office-session-secret-at-least-32-chars' },
+  });
+  t.after(() => first.child.kill());
+  t.after(() => rotated.child.kill());
+
+  // This is the revocation lever: rotating SESSION_SECRET ends every session
+  // that was ever issued, including one copied out of a browser.
+  const session = await login(first.origin, PASSPHRASE, '203.0.113.61');
+  const token = cookieValue(findCookie(session, 'agent_office_session'));
+  assert.equal((await readWith(first.origin, token)).status, 200);
+  assert.equal((await readWith(rotated.origin, token)).status, 401);
+});
+
+test('the logout response expires the session cookie itself, not only the hint', async t => {
+  const server = await startServer({
+    env: {
+      DROPS_PASSPHRASE: PASSPHRASE,
+      RAILWAY_SERVICE_ID: 'svc-logout-test',
+      SESSION_SECRET: 'office-auth-session-secret-at-least-32-characters',
+    },
+  });
+  t.after(() => server.child.kill());
+
+  const session = await login(server.origin, PASSPHRASE, '203.0.113.62');
+  const token = cookieValue(findCookie(session, 'agent_office_session'));
+  const out = await fetch(`${server.origin}/api/session`, {
+    method: 'DELETE',
+    headers: { Cookie: `agent_office_session=${token}` },
+  });
+  const cleared = findCookie(out, 'agent_office_session');
+  assert.ok(cleared, 'logout must send the session cookie back');
+  assert.equal(cookieValue(cleared), '');
+  assert.match(cleared, /Max-Age=0/);
+  // Same attributes as when it was set, or a browser keeps the original.
+  assert.match(cleared, /Path=\//);
+  assert.match(cleared, /HttpOnly/);
+  assert.match(cleared, /SameSite=Strict/);
+  assert.match(cleared, /(?:^|; )Secure(?:;|$)/);
 });

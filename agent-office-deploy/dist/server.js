@@ -7,6 +7,7 @@ const https = require('https');
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
 const agentMeta = require('./calendar-agent-meta.js');
 const scheduling = require('./calendar-scheduling.js');
 const googleSync = require('./calendar-google-sync.js');
@@ -144,12 +145,7 @@ function resolvePassphraseHash() {
 // these together, so the two never disagree in production.
 function isDeployedEnvironment() {
   if (process.env.NODE_ENV === 'production') return true;
-  return Boolean(
-    process.env.RAILWAY_ENVIRONMENT
-    || process.env.RAILWAY_ENVIRONMENT_NAME
-    || process.env.RAILWAY_PROJECT_ID
-    || process.env.RAILWAY_SERVICE_ID
-  );
+  return isRailwayEnvironment();
 }
 
 function normalizeHash(value) {
@@ -192,7 +188,11 @@ function parseCookies(req) {
   return header.split(';').reduce((cookies, part) => {
     const [rawName, ...rawValue] = part.trim().split('=');
     if (!rawName) return cookies;
-    cookies[rawName] = decodeURIComponent(rawValue.join('='));
+    // A malformed escape is somebody else's cookie, or a tampered one: skip it
+    // rather than let decodeURIComponent turn every request into a 500.
+    try {
+      cookies[rawName] = decodeURIComponent(rawValue.join('='));
+    } catch { /* ignored */ }
     return cookies;
   }, {});
 }
@@ -1264,6 +1264,16 @@ function buildRecurringOverridePatch(body) {
 
 function createFileStorage() {
   const storage = {
+    kind: 'file',
+    // A JSON file has no connection to lose: once it is loaded it is ready.
+    async checkHealth() {
+      return true;
+    },
+    // Lets every queued write land before the process exits, so a shutdown in
+    // the middle of a save does not leave a file half-written.
+    async close() {
+      await Promise.all([...fileWriteQueues.values()]);
+    },
     async listDrops() {
       const drops = await loadDropsFromFile();
       return drops.map(toClientDrop);
@@ -1840,6 +1850,91 @@ async function resolvePostgresSsl(connectionString) {
   return { ssl: { rejectUnauthorized: true }, sslDescription: 'verified' };
 }
 
+// -- DATABASE HEALTH ---------------------------------------------
+//
+// pg's Pool is an EventEmitter, and an idle client whose connection dies (a
+// database restart, a dropped TCP link) is reported as an 'error' event on it.
+// With no listener that event is thrown, and the whole process goes down with
+// it. The listener here keeps the process up and records that the database
+// was lost; the pool replaces the dead client on its own, and the next health
+// probe that succeeds is what says it has come back.
+
+const POSTGRES_CONNECT_TIMEOUT_MS = (() => {
+  const configured = Number.parseInt(process.env.POSTGRES_CONNECT_TIMEOUT_MS || '', 10);
+  return Number.isFinite(configured) && configured >= 1000 ? Math.min(configured, 60000) : 10000;
+})();
+const HEALTH_CHECK_TIMEOUT_MS = 2000;
+
+const databaseHealth = {
+  state: 'starting',
+  markHealthy() {
+    if (this.state === 'unavailable') console.log('PostgreSQL: connection recovered.');
+    this.state = 'ok';
+  },
+  markUnavailable(reason) {
+    // Logged on the transition only, so a database that stays down for an
+    // hour does not write the same line for every health check.
+    if (this.state !== 'unavailable') console.error(`PostgreSQL: unavailable — ${reason}`);
+    this.state = 'unavailable';
+  },
+};
+
+// Database errors are logged by message and code only. The connection string,
+// and the password inside it, are taken out of anything that might echo them,
+// and pg's `detail` field - which can quote the row a statement was writing -
+// is never printed at all.
+function redactDatabaseText(text) {
+  let output = String(text == null ? '' : text);
+  const url = String(process.env.DATABASE_URL || '');
+  if (url) {
+    output = output.split(url).join('[DATABASE_URL]');
+    try {
+      const password = decodeURIComponent(new URL(url).password || '');
+      if (password.length >= 4) output = output.split(password).join('[redacted]');
+    } catch { /* an unparseable URL has already failed loudly elsewhere */ }
+  }
+  return output.replace(/\b(postgres(?:ql)?):\/\/[^\s'"]+/gi, '$1://[redacted]');
+}
+
+function describeDatabaseError(error) {
+  const message = redactDatabaseText((error && error.message) || 'unknown error').slice(0, 300);
+  const code = error && error.code ? ` [${String(error.code).slice(0, 16)}]` : '';
+  return `${message}${code}`;
+}
+
+function watchPostgresPool(pool) {
+  pool.on('error', error => {
+    databaseHealth.markUnavailable(`idle connection lost: ${describeDatabaseError(error)}`);
+  });
+}
+
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// One probe at a time: a health checker that polls faster than a struggling
+// database answers would otherwise queue up a connection request per poll.
+function createPostgresProbe(pool) {
+  let inFlight = null;
+  return timeoutMs => {
+    if (!inFlight) {
+      inFlight = withTimeout(
+        pool.query({ text: 'SELECT 1', query_timeout: timeoutMs }),
+        timeoutMs,
+        `no answer within ${timeoutMs}ms`
+      ).then(
+        () => { databaseHealth.markHealthy(); return true; },
+        error => { databaseHealth.markUnavailable(describeDatabaseError(error)); return false; }
+      ).finally(() => { inFlight = null; });
+    }
+    return inFlight;
+  };
+}
+
 async function createPostgresStorage() {
   if (!process.env.DATABASE_URL) return null;
 
@@ -1847,8 +1942,9 @@ async function createPostgresStorage() {
   try {
     ({ Pool } = require('pg'));
   } catch (error) {
-    console.error('DATABASE_URL is set but the "pg" package is unavailable. Falling back to file storage.');
-    return null;
+    // Thrown rather than returned as "no database": createStorage() decides
+    // whether file storage is an acceptable stand-in, and in production it is not.
+    throw new Error('DATABASE_URL is set but the "pg" package is unavailable.');
   }
 
   const { ssl, sslDescription } = await resolvePostgresSsl(process.env.DATABASE_URL);
@@ -1857,8 +1953,38 @@ async function createPostgresStorage() {
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl,
+    // Without a bound, a database that stops answering leaves every request
+    // (and the health check) waiting on a connection forever.
+    connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
   });
+  watchPostgresPool(pool);
 
+  let receipts;
+  try {
+    await preparePostgresDatabase(pool);
+    // Workflow verification receipts: their own tables, created here with the
+    // rest of the schema so they are migrated on the same boot.
+    receipts = await executionReceipts.createPgReceiptStore(pool);
+  } catch (error) {
+    // A half-initialised pool must not keep the process alive or hold
+    // connections open behind the error that is about to be reported.
+    await pool.end().catch(() => undefined);
+    throw error;
+  }
+  databaseHealth.markHealthy();
+
+  return {
+    kind: 'postgres',
+    checkHealth: createPostgresProbe(pool),
+    close: () => pool.end(),
+    receipts,
+    ...postgresStorageMethods(pool),
+  };
+}
+
+// Schema creation and the one-off seeding that rides along with it. Runs once
+// at startup, before the storage object exists.
+async function preparePostgresDatabase(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS drops (
       id TEXT PRIMARY KEY,
@@ -2142,13 +2268,10 @@ async function createPostgresStorage() {
       [agent.id, agent.name, agent.role, agent.model, agent.status, agent.source, agent.notes]
     );
   }
+}
 
-  // Workflow verification receipts: their own tables, created here with the
-  // rest of the schema so they are migrated on the same boot.
-  const receipts = await executionReceipts.createPgReceiptStore(pool);
-
+function postgresStorageMethods(pool) {
   return {
-    receipts,
     async listDrops() {
       const result = await pool.query(`
         SELECT id, title, subject, category, project, agent, status, tags, links,
@@ -2969,9 +3092,9 @@ async function createStorage() {
     return storage;
   } catch (error) {
     if (isProduction) {
-      throw new Error(`Persistent PostgreSQL storage is required in production: ${error.message}`);
+      throw new Error(`Persistent PostgreSQL storage is required in production: ${describeDatabaseError(error)}`);
     }
-    console.error('Failed to initialize PostgreSQL storage. Falling back to file storage outside production.', error);
+    console.error(`Failed to initialize PostgreSQL storage (${describeDatabaseError(error)}). Falling back to file storage outside production.`);
     const storage = createFileStorage();
     await storage.deleteAppSetting('google_calendar_account');
     return storage;
@@ -4660,7 +4783,10 @@ function startWellnessSync() {
     return null;
   }
   console.log(`Workouts & meals: Google sync every ${Math.round(WELLNESS_SYNC_INTERVAL_MS / 60000)} min`);
-  const tick = () => runWellnessGoogleSync().then(logWellnessSync, error => console.error('Workouts & meals sync failed:', error.message));
+  const tick = () => {
+    if (lifecycle.shuttingDown) return;
+    runWellnessGoogleSync().then(logWellnessSync, error => console.error('Workouts & meals sync failed:', error.message));
+  };
   // The first pass waits a moment so a restart does not race its own startup.
   setTimeout(tick, 20 * 1000).unref();
   return setInterval(tick, WELLNESS_SYNC_INTERVAL_MS).unref();
@@ -5524,7 +5650,8 @@ const resetTimerAllowTarget = (() => {
 
 // One cycle at a time. A slow Pushcut must not let the next tick start a second
 // send of the same occurrence before the first one has been written down.
-let resetTimerCycleRunning = false;
+// The cycle in progress, if any - a promise, so shutdown can wait for it.
+let resetTimerCycleInFlight = null;
 
 // A category deleted in Manage categories files nothing, as on the page: a
 // card still carrying that id is not a bill until it is filed again.
@@ -5623,15 +5750,25 @@ function logResetTimerResults(stored, results) {
 }
 
 async function tickResetTimers(storage) {
-  if (resetTimerCycleRunning) return;
-  resetTimerCycleRunning = true;
+  if (resetTimerCycleInFlight || lifecycle.shuttingDown) return;
+  resetTimerCycleInFlight = runResetTimerTick(storage);
+  try {
+    await resetTimerCycleInFlight;
+  } finally {
+    resetTimerCycleInFlight = null;
+  }
+}
+
+// A cycle marks a timer sent only after Pushcut has answered, and writes that
+// back in one step at the end. A shutdown that cuts a cycle short therefore
+// leaves the timer due rather than recorded as delivered: the next process
+// sends it, at worst a second time, but never silently skips it.
+async function runResetTimerTick(storage) {
   try {
     const { results, timers } = await runResetTimerCycle(storage, { allowTarget: resetTimerAllowTarget });
     logResetTimerResults(timers, results);
   } catch (error) {
     console.error('Reset timer processor failed:', resetTimers.redactWebhook(error && error.message, ''));
-  } finally {
-    resetTimerCycleRunning = false;
   }
 }
 
@@ -5703,9 +5840,61 @@ const VISIT_RETENTION_DAYS = (() => {
   return Math.min(configured, 3650);
 })();
 
+// Which address a request came from is what every throttle here is keyed on,
+// so it cannot be whatever the caller writes in a header. A forwarding header
+// is believed only when a proxy that sets it is known to be in front:
+//
+//   - On Railway the edge documents X-Real-IP as the client's address.
+//     X-Forwarded-For is not documented there, and its first entry is exactly
+//     the one a caller controls - which is what this used to read, letting a
+//     script pick a fresh "address" for every guess at the passphrase.
+//   - Anywhere else nothing is trusted by default, and the socket's peer is the
+//     answer. CLIENT_IP_HEADER names the header to use behind some other proxy:
+//     `x-real-ip`, `x-forwarded-for` (its last entry, the one the proxy itself
+//     appended) or `none`.
+//
+// A header that is missing or does not hold an IP address falls back to the
+// socket rather than to a shared "unknown" bucket a stranger could fill.
+const CLIENT_IP_HEADERS = new Set(['x-real-ip', 'x-forwarded-for']);
+const CLIENT_IP_HEADER = (() => {
+  const configured = String(process.env.CLIENT_IP_HEADER || '').trim().toLowerCase();
+  if (configured === 'none') return '';
+  if (CLIENT_IP_HEADERS.has(configured)) return configured;
+  if (configured) {
+    console.warn(`CLIENT_IP_HEADER="${configured.slice(0, 40)}" is not one of x-real-ip, x-forwarded-for or none; trusting no header.`);
+    return '';
+  }
+  return isRailwayEnvironment() ? 'x-real-ip' : '';
+})();
+
+function isRailwayEnvironment() {
+  return Boolean(
+    process.env.RAILWAY_ENVIRONMENT
+    || process.env.RAILWAY_ENVIRONMENT_NAME
+    || process.env.RAILWAY_PROJECT_ID
+    || process.env.RAILWAY_SERVICE_ID
+  );
+}
+
+function normalizeIpAddress(value) {
+  let candidate = String(value || '').trim();
+  if (candidate.startsWith('[') && candidate.endsWith(']')) candidate = candidate.slice(1, -1);
+  // An IPv4 client on a dual-stack socket arrives as ::ffff:a.b.c.d; it is the
+  // same caller as a.b.c.d and has to share its throttle.
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(candidate)) candidate = candidate.slice(7);
+  return net.isIP(candidate) ? candidate.toLowerCase() : '';
+}
+
 function clientIp(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return forwarded || req.socket.remoteAddress || 'unknown';
+  if (CLIENT_IP_HEADER) {
+    const raw = req.headers[CLIENT_IP_HEADER];
+    // A repeated header arrives as an array (X-Real-IP) or a joined list
+    // (X-Forwarded-For); either way the last value is the proxy's own.
+    const values = String(Array.isArray(raw) ? raw.join(',') : raw || '').split(',');
+    const forwarded = normalizeIpAddress(values[values.length - 1]);
+    if (forwarded) return forwarded;
+  }
+  return normalizeIpAddress(req.socket.remoteAddress) || req.socket.remoteAddress || 'unknown';
 }
 
 // A tracker endpoint has to be open to the internet to do its job, so it gets
@@ -5936,6 +6125,7 @@ function parseVisitDays(url) {
 }
 
 async function pruneOldVisits(storage) {
+  if (lifecycle.shuttingDown) return;
   try {
     const before = new Date(Date.now() - VISIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
     const removed = await storage.pruneVisits(before);
@@ -6566,6 +6756,22 @@ function normalizeJournalPayload(raw) {
 const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, getRequestOrigin(req));
   const pathname = parsedUrl.pathname;
+
+  if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+    await answerHealthCheck(res);
+    return;
+  }
+
+  // Once shutdown has begun, a request arriving on a connection that was
+  // already open is turned away instead of starting work - and database
+  // writes - that the exit is about to cut off.
+  if (lifecycle.shuttingDown) {
+    res.setHeader('Connection', 'close');
+    sendJson(res, 503, { error: 'Agent Office is restarting. Try again in a moment.' }, { 'Retry-After': '5' });
+    return;
+  }
+  trackRequest(res);
+
   applyCorsHeaders(req, res);
 
   // The tracker script runs on whichever sites you put it on, so its one
@@ -8704,12 +8910,130 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// -- LIFECYCLE -------------------------------------------------
+//
+// What the process is doing, for /healthz and for shutdown. `storage` is set
+// only once startup has finished, immediately before the server listens, so a
+// health check can never report ready on a half-initialised instance.
+const SHUTDOWN_TIMEOUT_MS = (() => {
+  const configured = Number.parseInt(process.env.SHUTDOWN_TIMEOUT_MS || '', 10);
+  return Number.isFinite(configured) && configured >= 100 ? Math.min(configured, 120000) : 8000;
+})();
+const lifecycle = {
+  storage: null,
+  shuttingDown: false,
+  activeRequests: 0,
+  timers: [],
+};
+
+function trackRequest(res) {
+  lifecycle.activeRequests += 1;
+  res.once('close', () => {
+    lifecycle.activeRequests -= 1;
+    // A keep-alive connection that just finished its last request is idle
+    // now; close it so server.close() is not left waiting on it.
+    if (lifecycle.shuttingDown) server.closeIdleConnections();
+  });
+}
+
+// Railway calls this until it answers 2xx before sending traffic to a new
+// deployment. It says only whether this instance can serve: no version, no
+// configuration, and no session needed.
+async function answerHealthCheck(res) {
+  if (lifecycle.shuttingDown) {
+    sendJson(res, 503, { ok: false, status: 'shutting_down' });
+    return;
+  }
+  if (!lifecycle.storage) {
+    sendJson(res, 503, { ok: false, status: 'starting' });
+    return;
+  }
+  let healthy = false;
+  try {
+    healthy = await lifecycle.storage.checkHealth(HEALTH_CHECK_TIMEOUT_MS);
+  } catch {
+    healthy = false;
+  }
+  if (lifecycle.shuttingDown) {
+    sendJson(res, 503, { ok: false, status: 'shutting_down' });
+    return;
+  }
+  sendJson(res, healthy ? 200 : 503, { ok: healthy, database: healthy ? 'ok' : 'unavailable' });
+}
+
+// SIGTERM is how Railway retires a deployment; SIGINT is Ctrl-C locally. The
+// order matters: stop taking requests and stop the timers first, so nothing
+// new reaches the database; then let what is already running finish; and only
+// then close the pool. Everything after the first signal is bounded by
+// SHUTDOWN_TIMEOUT_MS, so a request that never ends cannot hold the exit up.
+//
+// Workflow verification needs nothing here: a receipt is claimed under a
+// lease and only recorded once checked, so a sweep cut short is picked up
+// again by the next process when the lease runs out.
+let shutdownPromise = null;
+
+function shutdown(signal) {
+  if (shutdownPromise) {
+    console.warn(`Agent Office: ${signal} received while already shutting down; still waiting.`);
+    return shutdownPromise;
+  }
+  lifecycle.shuttingDown = true;
+  console.log(`Agent Office: ${signal} received, shutting down (${lifecycle.activeRequests} request(s) in flight).`);
+
+  for (const timer of lifecycle.timers) clearInterval(timer);
+  lifecycle.timers = [];
+
+  const drained = new Promise(resolve => {
+    if (!server.listening) {
+      resolve();
+      return;
+    }
+    server.close(() => resolve());
+    server.closeIdleConnections();
+  });
+
+  const finish = (async () => {
+    await drained;
+    if (resetTimerCycleInFlight) await resetTimerCycleInFlight;
+    const storage = lifecycle.storage || await storageReady.catch(() => null);
+    if (storage && typeof storage.close === 'function') await storage.close();
+  })();
+
+  shutdownPromise = withTimeout(finish, SHUTDOWN_TIMEOUT_MS, `shutdown did not finish within ${SHUTDOWN_TIMEOUT_MS}ms`)
+    .then(() => {
+      console.log('Agent Office: shutdown complete.');
+      return 0;
+    }, error => {
+      console.error(`Agent Office: ${redactDatabaseText(error && error.message)}; exiting anyway.`);
+      server.closeAllConnections();
+      return 1;
+    })
+    .then(code => {
+      process.exit(code);
+    });
+  return shutdownPromise;
+}
+
+process.on('SIGTERM', () => { shutdown('SIGTERM'); });
+process.on('SIGINT', () => { shutdown('SIGINT'); });
+
 storageReady.then(async storage => {
   // Before the first request, so no claim can reach an inventory goal first.
   await quarantineInventoryGoals(storage).catch(error =>
     console.error(`Could not move inventory goals out of Penny's queue: ${error.message}`));
   return storage;
-}).then(storage => server.listen(PORT, () => {
+}).then(storage => {
+  // A signal during startup has already begun the exit; listening now would
+  // only accept requests the shutdown is about to abandon.
+  if (lifecycle.shuttingDown) return;
+  lifecycle.storage = storage;
+  server.listen(PORT, onListening.bind(null, storage));
+}).catch(error => {
+  console.error('Agent Office startup failed:', redactDatabaseText(error && error.message));
+  process.exitCode = 1;
+});
+
+function onListening(storage) {
   console.log(`Agent Office running on port ${PORT}`);
   // Resume any verification left pending by the previous process.
   const verifier = verificationFor(storage);
@@ -8723,10 +9047,11 @@ storageReady.then(async storage => {
   console.log(`Visitors: keeping ${VISIT_RETENTION_DAYS} days of page views`);
   pruneOldVisits(storage);
   // unref'd so an idle prune timer is never the reason the process stays up.
-  setInterval(() => pruneOldVisits(storage), VISIT_PRUNE_INTERVAL_MS).unref();
+  lifecycle.timers.push(setInterval(() => pruneOldVisits(storage), VISIT_PRUNE_INTERVAL_MS).unref());
 
-  startResetTimerProcessor(storage);
-  startWellnessSync();
+  for (const timer of [startResetTimerProcessor(storage), startWellnessSync()]) {
+    if (timer) lifecycle.timers.push(timer);
+  }
   releaseFeed.startDailyRefresh();
 
   if (!PASSPHRASE_HASH && IS_DEPLOYED) {
@@ -8761,7 +9086,4 @@ storageReady.then(async storage => {
   } else {
     console.log('Audit summary integration: on at /api/integrations/audits/summary');
   }
-})).catch(error => {
-  console.error('Agent Office startup failed:', error.message);
-  process.exitCode = 1;
-});
+}
