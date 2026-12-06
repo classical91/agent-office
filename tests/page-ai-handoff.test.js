@@ -86,7 +86,13 @@ test('audit handoff exports filtered full records, custom request, clipboard and
   const page = await openPage(t, '/audits.html?token=url-marker#private-fragment');
   const all = await readSnapshot(page);
   assert.ok(all.audits.length > 1);
-  const project = all.audits[0].project;
+  const auditTimes = all.audits.map(audit => Date.parse(
+    audit.auditedAt.length === 10 ? audit.auditedAt + 'T12:00:00' : audit.auditedAt
+  ));
+  assert.deepEqual(auditTimes, auditTimes.slice().sort((a, b) => a - b));
+  const detailedAudit = all.audits.find(audit => audit.findings);
+  assert.ok(detailedAudit);
+  const project = detailedAudit.project;
   await page.locator('#filterToggle').click();
   await page.selectOption('#projectFilter', project);
   const snapshot = await readSnapshot(page);

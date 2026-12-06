@@ -236,7 +236,7 @@
         <p class="ao-empty" id="empty" hidden>No audits match those filters.</p>
       </section>
 
-      <footer class="hub-footer">Audit history &middot; newest first</footer>
+      <footer class="hub-footer">Audit history &middot; oldest first</footer>
     </div>
   </div>
 
@@ -365,7 +365,7 @@ switchView('audits', document.querySelector('.nav-item.active'));
     const project = projectEl.value;
     const year = yearEl.value;
     const visible = AUDITS.slice().sort(function (a, b) {
-      return auditDate(b.auditedAt) - auditDate(a.auditedAt);
+      return auditDate(a.auditedAt) - auditDate(b.auditedAt);
     }).filter(function (audit) {
       // priorityRanking lists other repositories to audit next, so leave it
       // out: searching "flashcard" should not match a FarmBot audit.
@@ -383,6 +383,7 @@ switchView('audits', document.querySelector('.nav-item.active'));
       const stamp = displayTimestamp(audit.auditedAt);
       return '<article class="audit-row" style="--i:' + index + '">' +
         '<div class="project"><span class="project-name">' + escapeHtml(audit.project) + "</span>" +
+        (audit.repository ? '<span class="project-note">' + escapeHtml(audit.repository) + "</span>" : "") +
         '<span class="project-note">' + escapeHtml(audit.note || "") + "</span></div>" +
         '<span class="audit-type">' + escapeHtml(audit.type) + (audit.overallStatus ? '<small class="audit-status">' + escapeHtml(audit.overallStatus) + '</small>' : '') + "</span>" +
         '<span class="timestamp"><time datetime="' + escapeHtml(audit.auditedAt) + '">' + escapeHtml(stamp.date) + "</time>" +
