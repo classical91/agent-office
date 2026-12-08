@@ -781,7 +781,11 @@ window.AOResets = (() => {
     card.resetAt = next.resetAt;
     card.shiftedFrom = next.shiftedFrom;
     card.fired = false;
-    touch(card);
+    // Deliberately not touch(): rolling forward is worked out from the clock,
+    // not an edit, and every device works out the same answer. Stamping it
+    // made a device that had been closed for a while look like the newest
+    // copy the moment it opened, so its stale time beat an edit made on
+    // another device and was written back to the server for everyone.
     return true;
   }
 
@@ -918,7 +922,7 @@ window.AOResets = (() => {
       const shared = items.map((item, index) => normalizeCard({
         id: item.id,
         title: item.title,
-        resetAt: item.occurs_at || item.target_at,
+        resetAt: item.occurrence_at || item.target_at,
         targetAt: item.target_at,
         officeRepeat: item.repeat,
         repeatDays: repeatDays[item.repeat] || 0,
@@ -2244,6 +2248,7 @@ window.AOResets = (() => {
     openCategories, closeCategories, addCategory, saveCategories,
     init,
     mergeCardLists,
+    rollForward,
     normalizeCard,
     holidayCards,
     tradingViewTimeframeCards,
