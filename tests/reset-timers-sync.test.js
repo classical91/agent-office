@@ -29,7 +29,7 @@ context.window = context;
 vm.runInNewContext(read('happy-hour.js'), context);
 vm.runInNewContext(read('timer-rotation.js'), context);
 vm.runInNewContext(read('resets.js'), context);
-const { mergeCardLists, normalizeCard } = context.window.AOResets;
+const { mergeCardLists, normalizeCard, rollForward } = context.window.AOResets;
 
 function at(minutesAgo) {
   return new Date(Date.now() - minutesAgo * 60000).toISOString();
@@ -160,4 +160,41 @@ test('notification metadata is carried through normalization untouched', () => {
     'notificationAttempts', 'notificationOccurrence', 'updatedAt'].forEach(field => {
     assert.deepEqual(normalized[field], stored[field], `${field} survives`);
   });
+});
+
+// Rolling a repeating timer forward is worked out from the clock, and every
+// device works out the same answer, so it is not an edit. It used to stamp
+// updatedAt, which made a device that had been closed for days look like the
+// newest copy the moment it opened: its stale time beat a retime made on the
+// phone and was written back to the server for every other device.
+test('rolling a repeating timer forward does not make a stale copy win the merge', () => {
+  const stale = card({
+    resetAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    repeatDays: 1,
+    updatedAt: at(3 * 24 * 60),
+  });
+  const stampBefore = stale.updatedAt;
+  assert.equal(rollForward(stale), true);
+  assert.ok(Date.parse(stale.resetAt) > Date.now());
+  assert.equal(stale.updatedAt, stampBefore);
+
+  const retimedOnPhone = card({
+    resetAt: new Date(Date.now() + 5 * 3600000).toISOString(),
+    repeatDays: 1,
+    title: 'Retimed on the phone',
+    updatedAt: at(60),
+  });
+  const [merged] = mergeCardLists([stale], [retimedOnPhone]);
+  assert.equal(merged.title, 'Retimed on the phone');
+  assert.equal(merged.resetAt, retimedOnPhone.resetAt);
+});
+
+// /api/countdowns names a shared card's next occurrence `occurrence_at`. The
+// page read `occurs_at`, which does not exist, so a repeating shared countdown
+// fell back to its original target and showed a different time from every
+// other view of it.
+test('shared countdowns count down to the occurrence the server worked out', () => {
+  const source = read('resets.js');
+  assert.match(source, /resetAt: item\.occurrence_at \|\| item\.target_at/);
+  assert.doesNotMatch(source, /occurs_at/);
 });
