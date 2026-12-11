@@ -68,6 +68,28 @@
       ]
     },
     {
+      name: "Gemma",
+      company: "Google",
+      updateLinks: [{"label": "Gemma releases", "url": "https://ai.google.dev/gemma/docs/releases"}, {"label": "Gemma 4 announcement", "url": "https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/"}],
+      website: "https://deepmind.google/models/gemma/",
+      group: "Chatbots",
+      kind: "Open model family",
+      bestFor: "Self-hosted and on-device models from Google, from phones and laptops up to a single GPU",
+      strengths: ["Open weights", "On-device", "Multimodal", "Fine-tuning"],
+      api: "Open weights + Google AI Studio",
+      apiNote: "Apache 2.0 weights on Hugging Face, Kaggle, Ollama, and LM Studio; also runs hosted in Google AI Studio and Vertex AI.",
+      limits: "Below Gemini 4 on the hardest tasks; you own hosting, scaling, and safety tuning.",
+      generalUseCases: ["Local and offline assistants", "On-device and edge apps", "Fine-tuning on private data", "Low-cost self-hosted agents"],
+      submodels: [
+        model("Gemma 4 31B", "Open flagship", "Largest Gemma 4 model (Apr 2, 2026): a dense model Google positions for maximum quality. About 17.5 GB at 4-bit.", "Best for the highest-quality self-hosted Gemma work on one GPU", "Open weights", "Moderate", [{"label": "Gemma 4 model card", "url": "https://ai.google.dev/gemma/docs/core/model_card_4"}]),
+        model("Gemma 4 26B A4B", "Efficient MoE", "Mixture-of-experts Gemma 4 model (Apr 2, 2026) that activates about 3.8B parameters per token, so it runs fast for its size.", "Best for fast, capable self-hosted assistants and agents", "Open weights", "Light", [{"label": "Gemma 4 model card", "url": "https://ai.google.dev/gemma/docs/core/model_card_4"}]),
+        model("Gemma 4 12B", "Laptop", "Later addition (Jun 3, 2026) between E4B and 26B: a unified, encoder-free multimodal model that fits in about 16 GB of memory.", "Best for local multimodal work on a laptop", "Open weights", "Light", [{"label": "Gemma 4 12B announcement", "url": "https://blog.google/innovation-and-ai/technology/developers-tools/introducing-gemma-4-12b/"}]),
+        model("Gemma 4 E4B", "Edge", "Effective-4B edge model (Apr 2, 2026) for phones and small devices, with audio input as well as text and images.", "Best for on-device assistants and mobile apps", "Very low", "Very light", [{"label": "Gemma 4 model card", "url": "https://ai.google.dev/gemma/docs/core/model_card_4"}]),
+        model("Gemma 4 E2B", "Smallest edge", "Smallest Gemma 4 model (Apr 2, 2026), about 2.9 GB at 4-bit, with audio input.", "Best for low-memory devices and offline features", "Very low", "Very light", [{"label": "Gemma 4 model card", "url": "https://ai.google.dev/gemma/docs/core/model_card_4"}]),
+        model("MedGemma 2", "Health", "Health-focused models built on Gemma 4 (Dec 3, 2026) in 26B MoE and E4B sizes for clinical agent research; not meant to inform diagnosis or treatment.", "Best for health AI research and prototyping", "Open weights", "Light")
+      ]
+    },
+    {
       name: "Grok",
       company: "xAI",
       updateLinks: [{"label": "xAI news", "url": "https://x.ai/news"}, {"label": "xAI docs", "url": "https://docs.x.ai/docs"}],
@@ -1028,6 +1050,50 @@
       submodels: [
         model("ClawHub", "Skill repository", "Repository for finding and installing community-built skills.", "Best for skill discovery and workflow setup", "Free / open", "Very light")
       ]
+    },
+    // ------------------------------------------------------------- Playgrounds
+    {
+      name: "Model playgrounds",
+      company: "Google / OpenAI / Anthropic / Hugging Face",
+      updateLinks: [{"label": "Google AI Studio", "url": "https://aistudio.google.com/"}, {"label": "OpenAI Playground", "url": "https://platform.openai.com/playground"}, {"label": "Anthropic Console", "url": "https://console.anthropic.com/workbench"}],
+      website: "https://aistudio.google.com/",
+      group: "Playgrounds",
+      kind: "Browser test benches",
+      bestFor: "Trying models, prompts, and settings side by side before writing any code",
+      strengths: ["No code", "Prompt testing", "Compare", "Export code"],
+      api: "Web consoles",
+      apiNote: "Each playground runs on its provider's API account and can export the prompt as ready-to-run code.",
+      limits: "Usage bills as normal API calls (AI Studio has a free tier); each one only covers its own provider's models.",
+      generalUseCases: ["Testing a prompt before building it in", "Comparing models and settings on the same input", "Tuning temperature, system prompts, and tools", "Getting starter code for an API call"],
+      submodels: [
+        model("Google AI Studio", "Free tier", "Google's browser playground for Gemini and Gemma models, with a free tier and one-click API keys.", "Best for trying Gemini 4 and Gemma 4 for free", "Free / open", "Light", [{"label": "Google AI Studio", "url": "https://aistudio.google.com/"}]),
+        model("OpenAI Playground", "OpenAI models", "OpenAI's web console for testing GPT models, prompts, tools, and voice, billed to your API account.", "Best for tuning prompts before building on the OpenAI API", "Medium", "Variable", [{"label": "OpenAI Playground", "url": "https://platform.openai.com/playground"}]),
+        model("Anthropic Console Workbench", "Claude models", "Anthropic's prompt workbench for testing Claude models, comparing outputs, and generating API code.", "Best for drafting and evaluating Claude prompts", "Medium", "Variable", [{"label": "Anthropic Console", "url": "https://console.anthropic.com/workbench"}]),
+        model("Hugging Face Inference Playground", "Open models", "Browser playground for chatting with open models hosted on Hugging Face, including Gemma, Qwen, and Llama.", "Best for trying open-weight models without hosting them", "Free / open", "Light", [{"label": "Hugging Face Playground", "url": "https://huggingface.co/playground"}])
+      ]
+    },
+
+    // -------------------------------------------------------------- Benchmarks
+    {
+      name: "Benchmarks & leaderboards",
+      company: "Independent",
+      updateLinks: [{"label": "Arena leaderboard", "url": "https://lmarena.ai/leaderboard"}, {"label": "Artificial Analysis", "url": "https://artificialanalysis.ai/"}, {"label": "SWE-bench", "url": "https://www.swebench.com/"}],
+      website: "https://artificialanalysis.ai/",
+      group: "Benchmarks",
+      kind: "Model comparison sources",
+      bestFor: "Checking how models compare on quality, coding, speed, and price before you pick one",
+      strengths: ["Rankings", "Coding scores", "Price / speed", "Trends"],
+      api: "Public websites",
+      apiNote: "Free to browse; scores update as new models are tested.",
+      limits: "Rankings disagree and change weekly; no single model wins every test, so compare a few sources for your task.",
+      generalUseCases: ["Picking a model for a task", "Comparing price and speed", "Checking coding-agent reliability", "Tracking which models are improving"],
+      submodels: [
+        model("Arena", "Human votes", "Formerly LMArena / Chatbot Arena: ranks models by blind head-to-head votes from users, with separate boards for text, coding, vision, and more.", "Best for overall feel and everyday chat quality", "Free / open", "Very light", [{"label": "Arena leaderboard", "url": "https://lmarena.ai/leaderboard"}]),
+        model("Artificial Analysis", "Quality, price, speed", "Independent scores on a fixed set of tests, side by side with price per token and output speed for each provider.", "Best for weighing quality against cost and latency", "Free / open", "Very light", [{"label": "Artificial Analysis", "url": "https://artificialanalysis.ai/"}]),
+        model("SWE-bench Verified", "Coding agents", "Measures whether a model or agent can fix real GitHub issues; the standard score for coding agents.", "Best for comparing coding models and agents", "Free / open", "Very light", [{"label": "SWE-bench", "url": "https://www.swebench.com/"}]),
+        model("LiveBench", "Fresh questions", "Benchmark that keeps adding new questions so models cannot have memorized them, across math, coding, reasoning, and language.", "Best for scores that resist training-data contamination", "Free / open", "Very light", [{"label": "LiveBench", "url": "https://livebench.ai/"}]),
+        model("Epoch AI Benchmarking Hub", "Trends", "Research group's hub that runs and collects benchmark results over time across many models.", "Best for long-term trends and research-grade comparisons", "Free / open", "Very light", [{"label": "Epoch AI benchmarks", "url": "https://epoch.ai/benchmarks"}])
+      ]
     }
   ];
 
@@ -1040,7 +1106,9 @@
     "Automation Agents",
     "CLI Agents",
     "MCP-Compatible Tools",
-    "Skills & Plugins"
+    "Skills & Plugins",
+    "Playgrounds",
+    "Benchmarks"
   ];
 
   const categoryCopy = {
@@ -1052,15 +1120,17 @@
     "Automation Agents": "Workflow and automation builders that chain AI with apps, APIs, and schedules.",
     "CLI Agents": "Terminal-first tools for deploying, operating, and managing projects.",
     "MCP-Compatible Tools": "Model Context Protocol connectors and SDKs that give agents safe tool and data access.",
-    "Skills & Plugins": "Reusable skills, plugins, and extensions that teach agents a workflow or bundle their tools, and the marketplaces to find them."
+    "Skills & Plugins": "Reusable skills, plugins, and extensions that teach agents a workflow or bundle their tools, and the marketplaces to find them.",
+    "Playgrounds": "Browser consoles for trying models and prompts side by side before you write code.",
+    "Benchmarks": "Leaderboards and benchmark sites for comparing models on quality, coding, speed, and price."
   };
 
   // When the model data in the `ais` array above last changed (UTC). Do not
   // edit by hand: run `npm run stamp:ai` after changing any catalog entry. It
   // compares CATALOG_FINGERPRINT with the array and moves the time only when the
   // models changed, so a page load or redeploy never refreshes it.
-  const CATALOG_UPDATED = "2026-12-02T02:25:14Z";
-  const CATALOG_FINGERPRINT = "c778b474c2055070";
+  const CATALOG_UPDATED = "2026-12-11T16:28:38Z";
+  const CATALOG_FINGERPRINT = "933aecfb54b19f39";
 
   // "2 Dec 2026, 01:20 UTC" — formatted in UTC so every reader sees the same stamp.
   function formatCatalogStamp(iso) {
@@ -1350,7 +1420,9 @@
       ["Deploy from terminal", "Railway / Vercel CLI", "GitHub CLI"],
       ["Safe tool access", "MCP connectors", "Claude Agent SDK"],
       ["Reusable skills / plugins", "Claude Code Skills / Plugins", "ClawHub / Codex skills"],
-      ["Low-cost open model", "DeepSeek / Qwen", "Mistral / Llama"]
+      ["Low-cost open model", "DeepSeek / Qwen", "Gemma / Mistral / Llama"],
+      ["Try a model before coding", "Google AI Studio", "OpenAI Playground / Anthropic Workbench"],
+      ["Compare models", "Arena / Artificial Analysis", "SWE-bench / LiveBench"]
     ];
     return `
       <section class="ai-section">
