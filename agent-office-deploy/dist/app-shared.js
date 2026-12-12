@@ -1945,7 +1945,9 @@ function toggleNav(labelEl) {
 }
 
 // Sub-menus nested under a nav item (Office → Memory, Org Chart, …).
-// The row itself stays a link; only the chevron opens and closes the sub-menu.
+// Tapping anywhere on a collapsed row drops its sub-menu down. A row that is
+// also a link (OpenClaw HQ, Calendar) follows the link once it is open; the
+// chevron alone still collapses it again.
 function setNavSubOpen(parentEl, open, animate) {
   const sub = parentEl.parentElement && parentEl.parentElement.querySelector('.nav-sub');
   if (!sub) return;
@@ -1965,6 +1967,15 @@ function setNavSubOpen(parentEl, open, animate) {
     sub.style.maxHeight = sub.scrollHeight + 'px';
     requestAnimationFrame(() => { sub.style.maxHeight = '0px'; });
   }
+}
+
+function openNavSubFromRow(e) {
+  const parentEl = e.target.closest('a.nav-item-parent');
+  if (!parentEl || e.target.closest('.nav-sub-chevron')) return;
+  if (!parentEl.classList.contains('collapsed')) return;
+  // Modified clicks (new tab, etc.) keep their usual meaning.
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  toggleNavSub(e, parentEl);
 }
 
 function toggleNavSub(e, chevronEl) {
@@ -2302,6 +2313,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // The board changes from a phone or a Shortcut, not just from here.
     setInterval(refreshOpsQueue, 120000);
   }
+  document.addEventListener('click', openNavSubFromRow, true);
   const state = getNavState();
   document.querySelectorAll('.nav-item-parent').forEach(parentEl => {
     const sub = parentEl.parentElement && parentEl.parentElement.querySelector('.nav-sub');
