@@ -1144,7 +1144,7 @@
   const burnMap = { "Very light": 1, "Light": 2, "Light to moderate": 2.5, "Moderate": 3, "Moderate to heavy": 3.5, "Heavy": 4, "Very heavy": 5, "Opaque": 3, "Variable": 3 };
   const categoryFilters = ["All"].concat(categoryOrder);
   const VIEW_KEY = "ao-ai-landscape-view";
-  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
+  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), openRows: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
   let rendered = false;
 
   // Cards or a compact list of every model; remembered between visits.
@@ -1308,16 +1308,28 @@
         <div class="ai-list-scroll">
           <table class="ai-list">
             <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th><th>Best for</th></tr></thead>
-            <tbody>${rows.map(({ ai, m }) => `
-              <tr data-list-row="${esc(m.name)}">
-                <td class="ai-list-model" title="${esc(m.desc)}">${esc(m.name)}</td>
+            <tbody>${rows.map(({ ai, m }) => {
+              const key = rowKey(ai, m);
+              const open = state.openRows.has(key);
+              return `
+              <tr class="ai-list-row${open ? " open" : ""}" data-list-row="${esc(m.name)}" data-row-key="${esc(key)}">
+                <td class="ai-list-model">
+                  <button class="ai-list-toggle" type="button" data-toggle-row="${esc(key)}" aria-expanded="${open ? "true" : "false"}">
+                    <span class="ai-list-chevron">${ICONS.chevron}</span>
+                    <span class="ai-list-model-text">
+                      <span class="ai-list-model-name">${esc(m.name)}</span>
+                      <span class="ai-list-desc">${esc(m.desc)}</span>
+                    </span>
+                  </button>
+                </td>
                 <td>${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
                 <td class="ai-list-cat">${esc(ai.group)}</td>
                 <td><span class="ai-tag">${esc(m.badge)}</span></td>
                 <td class="ai-list-tier">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
                 <td class="ai-list-tier">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
                 <td class="ai-list-use">${esc(m.use)}</td>
-              </tr>`).join("")}
+              </tr>${open ? listDetailRow(ai, m) : ""}`;
+            }).join("")}
             </tbody>
           </table>
         </div>
@@ -1325,6 +1337,45 @@
     `;
   }
 
+
+  function rowKey(ai, m) {
+    return `${ai.name}::${m.name}`;
+  }
+
+  // The specs and descriptions shown under a list row once it is opened:
+  // the same details a card shows for its selected model.
+  function listDetailRow(ai, m) {
+    return `
+              <tr class="ai-list-detail-row">
+                <td colspan="7">
+                  <div class="ai-list-detail">
+                    <div class="ai-list-detail-main">
+                      <div class="ai-model-title"><span>${esc(m.name)}</span><span class="ai-model-badge">${esc(m.badge)}</span></div>
+                      <p class="ai-model-copy">${esc(m.desc)}</p>
+                      <div class="ai-metrics">
+                        <div class="ai-metric"><span>Token cost</span><div class="ai-metric-value">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</div></div>
+                        <div class="ai-metric"><span>API burn</span><div class="ai-metric-value">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</div></div>
+                      </div>
+                      <p class="ai-model-use"><span>Use case</span>${esc(m.use)}</p>
+                    </div>
+                    <div class="ai-list-detail-side">
+                      <div class="ai-use-head">About ${esc(ai.name)}</div>
+                      <p class="ai-desc">${esc(ai.bestFor)}</p>
+                      <div class="ai-tags">
+                        <span class="ai-tag ai-tag-api">API: ${esc(ai.api)}</span>
+                        ${ai.strengths.map(tag => `<span class="ai-tag">${esc(tag)}</span>`).join("")}
+                      </div>
+                      <dl class="ai-facts">
+                        <div><dt>API access</dt><dd>${esc(ai.api)}<span class="ai-api-note">${esc(ai.apiNote)}</span></dd></div>
+                        <div><dt>Limits</dt><dd>${esc(ai.limits)}</dd></div>
+                      </dl>
+                      ${updateLinksFor(ai, m)}
+                      ${ai.website ? `<a class="ai-card-link" href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">Open website ${ICONS.external}</a>` : ""}
+                    </div>
+                  </div>
+                </td>
+              </tr>`;
+  }
 
   function categoryGroup(cat, items) {
     const collapsed = state.collapsedGroups.has(cat);
@@ -1516,6 +1567,18 @@
       if (state.openCards.has(name)) state.openCards.delete(name);
       else { state.openCards.add(name); state.justOpened = name; }
       renderKeepingFocus("data-toggle-card", name);
+    }));
+    root.querySelectorAll("[data-toggle-row]").forEach(button => button.addEventListener("click", () => {
+      const key = button.dataset.toggleRow;
+      if (state.openRows.has(key)) state.openRows.delete(key);
+      else state.openRows.add(key);
+      renderKeepingFocus("data-toggle-row", key);
+    }));
+    // A click anywhere on a row opens it too, except on its links.
+    root.querySelectorAll("tr[data-row-key]").forEach(row => row.addEventListener("click", event => {
+      if (event.target.closest("a, button")) return;
+      const toggle = row.querySelector("[data-toggle-row]");
+      if (toggle) toggle.click();
     }));
     root.querySelectorAll("[data-model-select]").forEach(select => select.addEventListener("change", () => {
       const name = select.dataset.modelSelect;

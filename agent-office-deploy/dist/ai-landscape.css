@@ -961,10 +961,135 @@
   border-bottom: 0;
 }
 
+.ai-list-row {
+  cursor: pointer;
+}
+
+.ai-list-row.open,
+.ai-list-row.open:hover {
+  background: var(--ai-accent-soft);
+}
+
+.ai-list-row.open td {
+  border-bottom-color: transparent;
+}
+
 .ai-list-model {
+  min-width: 240px;
+  max-width: 340px;
+}
+
+.ai-list-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-list-toggle:focus-visible {
+  outline: 2px solid var(--ai-accent-line);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.ai-list-chevron {
+  display: inline-flex;
+  margin-top: 1px;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.ai-list-row.open .ai-list-chevron {
+  transform: none;
+  color: var(--ai-accent);
+}
+
+.ai-list-model-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ai-list-model-name {
   font-weight: 600;
   color: var(--ai-text-strong);
-  white-space: nowrap;
+}
+
+.ai-list-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ai-text-quiet);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.ai-list-detail-row,
+.ai-list-detail-row:hover {
+  background: var(--ai-accent-soft);
+  cursor: default;
+}
+
+.ai-list-detail-row > td {
+  padding-top: 0;
+}
+
+/* The table scrolls sideways on narrow screens; keep the opened details
+   pinned to the visible width instead of stretching across every column. */
+.ai-list-detail {
+  position: sticky;
+  left: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+  max-width: min(1100px, calc(100vw - 72px));
+  white-space: normal;
+}
+
+.ai-list-detail-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-list-detail-side .ai-use-head,
+.ai-list-detail-side .ai-desc,
+.ai-list-detail-side .ai-facts,
+.ai-list-detail-side .ai-tags {
+  margin: 0;
+}
+
+.ai-list-detail-main {
+  border: 1px solid var(--ai-border);
+  background: var(--ai-sunken);
+  border-radius: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.ai-list-detail-side .ai-update-links,
+.ai-list-detail-side .ai-card-link {
+  margin-top: 0;
+}
+
+.ai-list-detail-side .ai-card-link {
+  align-self: flex-start;
+}
+
+.ai-list-detail .ai-tag {
+  white-space: normal;
 }
 
 .ai-list a {
@@ -1006,6 +1131,12 @@
 .ai-list-use {
   color: var(--ai-text-quiet);
   min-width: 240px;
+}
+
+@media (max-width: 760px) {
+  .ai-list-detail {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ----------------------------------------------------------------- Matrix */
