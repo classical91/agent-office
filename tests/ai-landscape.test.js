@@ -146,3 +146,25 @@ test('the list view groups models under one header per platform', () => {
   toggle({ target: { value: 'GPT-6.2' } });
   assert.ok(searchRoot.innerHTML.includes('data-list-row="GPT-6.2 Astra"'));
 });
+
+test('the list view groups models under one header per platform', () => {
+  const root = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+  const document = {
+    readyState: 'complete',
+    getElementById: id => (id === 'ai-landscape-root' ? root : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const localStorage = { getItem: key => (key === 'ao-ai-landscape-view' ? 'list' : null), setItem() {} };
+  const context = { window: {}, document, console, localStorage };
+  vm.runInNewContext(SOURCE, context, { timeout: 2000 });
+  context.window.AILandscape.render();
+  const html = root.innerHTML;
+  const groups = (html.match(/<tbody class="ai-list-group/g) || []).length;
+  const platforms = (SOURCE.match(/^\s+group: "/gm) || []).length;
+  assert.equal(groups, platforms);
+  const chatgpt = html.slice(html.indexOf('data-list-group="ChatGPT"'));
+  const block = chatgpt.slice(0, chatgpt.indexOf('</tbody>'));
+  assert.ok(block.includes('data-list-row="GPT-6.2 Astra"'));
+  assert.ok(!block.includes('data-list-row="Claude Fable 5.2"'));
+});
