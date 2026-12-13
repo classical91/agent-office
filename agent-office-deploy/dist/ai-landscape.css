@@ -907,7 +907,7 @@
 }
 
 .ai-list-scroll {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid var(--ai-border);
   border-radius: var(--radius-lg, 12px);
   background: var(--ai-surface);
@@ -941,11 +941,6 @@
   white-space: nowrap;
 }
 
-.ai-list th {
-  position: sticky;
-  top: 0;
-}
-
 .ai-list tbody tr,
 .ai-matrix tbody tr {
   transition: background 0.12s ease;
@@ -975,8 +970,7 @@
 }
 
 .ai-list-model {
-  min-width: 240px;
-  max-width: 340px;
+  width: 34%;
 }
 
 .ai-list-toggle {
@@ -1045,47 +1039,61 @@
   padding-top: 0;
 }
 
-/* The table scrolls sideways on narrow screens; keep the opened details
-   pinned to the visible width instead of stretching across every column. */
-.ai-list-detail {
-  position: sticky;
-  left: 14px;
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 16px;
-  max-width: min(1100px, calc(100vw - 72px));
-  white-space: normal;
+/* Once open, the full description shows below, so drop the clipped one. */
+.ai-list-row.open .ai-list-desc {
+  display: none;
 }
 
-.ai-list-detail-side {
+/* An opened row's details, compact and full width, right under the row. */
+.ai-list-detail {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 0;
+  padding: 2px 0 6px 26px;
+  white-space: normal;
 }
 
-.ai-list-detail-side .ai-use-head,
-.ai-list-detail-side .ai-desc,
-.ai-list-detail-side .ai-facts,
-.ai-list-detail-side .ai-tags {
+.ai-list-detail-desc {
+  margin: 0;
+  color: var(--ai-text-strong);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ai-list-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 20px;
   margin: 0;
 }
 
-.ai-list-detail-main {
-  border: 1px solid var(--ai-border);
-  background: var(--ai-sunken);
-  border-radius: 10px;
-  padding: 14px;
-  min-width: 0;
+.ai-list-detail-facts dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
 }
 
-.ai-list-detail-side .ai-update-links,
-.ai-list-detail-side .ai-card-link {
-  margin-top: 0;
+.ai-list-detail-facts dd {
+  margin: 0;
+  color: var(--ai-text-quiet);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
-.ai-list-detail-side .ai-card-link {
-  align-self: flex-start;
+.ai-list-detail-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.ai-list-detail-foot .ai-tags,
+.ai-list-detail-foot .ai-update-links,
+.ai-list-detail-foot .ai-card-link {
+  margin: 0;
 }
 
 .ai-list-detail .ai-tag {
@@ -1112,26 +1120,21 @@
 }
 
 .ai-list-cat {
-  white-space: nowrap;
+  white-space: normal;
 }
 
-.ai-list-tier {
-  white-space: nowrap;
-}
-
+/* Meter on top, label underneath, so the table fits without scrolling. */
 .ai-list-tier .ai-meter {
-  margin-right: 8px;
-  vertical-align: middle;
+  display: flex;
+  margin-bottom: 4px;
 }
 
 .ai-list-tier .ai-meter-label {
+  display: block;
   color: var(--ai-text-quiet);
+  font-size: 12px;
 }
 
-.ai-list-use {
-  color: var(--ai-text-quiet);
-  min-width: 240px;
-}
 
 /* Phones: no sideways scrolling. Each model becomes a stacked block with
    its specs listed underneath the name, and an opened row's details follow
@@ -1204,15 +1207,11 @@
     padding: 0;
     border: 0;
   }
-  /* The row above already lists cost, burn and use case on phones. */
-  .ai-list-detail .ai-metrics,
-  .ai-list-detail .ai-model-use {
-    display: none;
-  }
   .ai-list-detail {
-    position: static;
+    padding-left: 0;
+  }
+  .ai-list-detail-facts {
     grid-template-columns: 1fr;
-    max-width: none;
   }
 }
 
