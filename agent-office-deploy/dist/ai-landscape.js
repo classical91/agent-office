@@ -1322,12 +1322,12 @@
                     </span>
                   </button>
                 </td>
-                <td>${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
-                <td class="ai-list-cat">${esc(ai.group)}</td>
-                <td><span class="ai-tag">${esc(m.badge)}</span></td>
-                <td class="ai-list-tier">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
-                <td class="ai-list-tier">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
-                <td class="ai-list-use">${esc(m.use)}</td>
+                <td class="ai-list-platform" data-label="Platform">${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
+                <td class="ai-list-cat" data-label="Category">${esc(ai.group)}</td>
+                <td class="ai-list-badge" data-label="Tier"><span class="ai-tag">${esc(m.badge)}</span></td>
+                <td class="ai-list-tier" data-label="Cost">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
+                <td class="ai-list-tier" data-label="API burn">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
+                <td class="ai-list-use" data-label="Best for">${esc(m.use)}</td>
               </tr>${open ? listDetailRow(ai, m) : ""}`;
             }).join("")}
             </tbody>
