@@ -1144,7 +1144,7 @@
   const burnMap = { "Very light": 1, "Light": 2, "Light to moderate": 2.5, "Moderate": 3, "Moderate to heavy": 3.5, "Heavy": 4, "Very heavy": 5, "Opaque": 3, "Variable": 3 };
   const categoryFilters = ["All"].concat(categoryOrder);
   const VIEW_KEY = "ao-ai-landscape-view";
-  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), openRows: new Set(), collapsedPlatforms: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
+  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), openRows: new Set(), expandedPlatforms: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
   let rendered = false;
 
   // Cards or a compact list of every model; remembered between visits.
@@ -1319,7 +1319,8 @@
   }
 
   function listGroup(ai) {
-    const collapsed = state.collapsedPlatforms.has(ai.name);
+    // Platforms start collapsed; a search opens the ones it matches.
+    const collapsed = !state.expandedPlatforms.has(ai.name) && !state.query.trim();
     const count = ai.submodels.length;
     return `
             <tbody class="ai-list-group${collapsed ? " collapsed" : ""}" data-list-group="${esc(ai.name)}">
@@ -1586,8 +1587,8 @@
     }));
     root.querySelectorAll("[data-toggle-platform]").forEach(button => button.addEventListener("click", () => {
       const name = button.dataset.togglePlatform;
-      if (state.collapsedPlatforms.has(name)) state.collapsedPlatforms.delete(name);
-      else state.collapsedPlatforms.add(name);
+      if (state.expandedPlatforms.has(name)) state.expandedPlatforms.delete(name);
+      else state.expandedPlatforms.add(name);
       renderKeepingFocus("data-toggle-platform", name);
     }));
     // A click anywhere on a row opens it too, except on its links.
