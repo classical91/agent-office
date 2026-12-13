@@ -970,7 +970,7 @@
 }
 
 .ai-list-model {
-  width: 34%;
+  width: 52%;
 }
 
 .ai-list-toggle {
@@ -1037,6 +1037,92 @@
 
 .ai-list-detail-row > td {
   padding-top: 0;
+}
+
+/* Platform group header: one per ChatGPT, Claude, Gemini, ... */
+.ai-list-group-head th {
+  padding: 0;
+  background: var(--ai-sunken);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--ai-border-subtle);
+}
+
+.ai-list-group + .ai-list-group .ai-list-group-head th {
+  border-top: 1px solid var(--ai-border);
+}
+
+.ai-list-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 14px;
+}
+
+.ai-list-group-toggle {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-list-group-toggle .ai-list-chevron {
+  align-self: center;
+  transform: none;
+}
+
+.ai-list-group.collapsed .ai-list-group-toggle .ai-list-chevron {
+  transform: rotate(-90deg);
+}
+
+.ai-list-group-toggle:focus-visible {
+  outline: 2px solid var(--ai-accent-line);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.ai-list-group-name {
+  color: var(--ai-text-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ai-list-group-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ai-list-group-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-list-group-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ai-list-group-link svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* Once open, the full description shows below, so drop the clipped one. */
@@ -1113,16 +1199,6 @@
   white-space: nowrap;
 }
 
-.ai-list-sub,
-.ai-list-cat {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.ai-list-cat {
-  white-space: normal;
-}
-
 /* Meter on top, label underneath, so the table fits without scrolling. */
 .ai-list-tier .ai-meter {
   display: flex;
@@ -1151,6 +1227,12 @@
     width: auto;
   }
   .ai-list thead {
+    display: none;
+  }
+  .ai-list-group-head th {
+    display: block;
+  }
+  .ai-list-group-meta {
     display: none;
   }
   .ai-list-row {
@@ -1185,13 +1267,6 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-  }
-  .ai-list-row td.ai-list-platform {
-    flex-wrap: wrap;
-    column-gap: 6px;
-  }
-  .ai-list-row td.ai-list-platform::before {
-    margin-right: 6px;
   }
   .ai-list-row td.ai-list-tier {
     align-items: center;
