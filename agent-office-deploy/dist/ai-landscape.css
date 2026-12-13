@@ -1133,9 +1133,86 @@
   min-width: 240px;
 }
 
+/* Phones: no sideways scrolling. Each model becomes a stacked block with
+   its specs listed underneath the name, and an opened row's details follow
+   directly below it. */
 @media (max-width: 760px) {
+  .ai-list-scroll {
+    overflow-x: visible;
+  }
+  .ai-list,
+  .ai-list tbody,
+  .ai-list tr,
+  .ai-list td {
+    display: block;
+    width: auto;
+  }
+  .ai-list thead {
+    display: none;
+  }
+  .ai-list-row {
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--ai-border-subtle);
+  }
+  .ai-list tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .ai-list-row td {
+    padding: 0;
+    border: 0;
+  }
+  .ai-list-row td.ai-list-model {
+    min-width: 0;
+    max-width: none;
+    margin-bottom: 10px;
+  }
+  .ai-list-row td[data-label] {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 5px 0 5px 26px;
+    min-width: 0;
+    white-space: normal;
+  }
+  .ai-list-row td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 72px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .ai-list-row td.ai-list-platform {
+    flex-wrap: wrap;
+    column-gap: 6px;
+  }
+  .ai-list-row td.ai-list-platform::before {
+    margin-right: 6px;
+  }
+  .ai-list-row td.ai-list-tier {
+    align-items: center;
+  }
+  .ai-list-row.open {
+    border-bottom: 0;
+  }
+  .ai-list-detail-row {
+    padding: 0 14px 14px;
+    border-bottom: 1px solid var(--ai-border-subtle);
+  }
+  .ai-list-detail-row > td {
+    padding: 0;
+    border: 0;
+  }
+  /* The row above already lists cost, burn and use case on phones. */
+  .ai-list-detail .ai-metrics,
+  .ai-list-detail .ai-model-use {
+    display: none;
+  }
   .ai-list-detail {
+    position: static;
     grid-template-columns: 1fr;
+    max-width: none;
   }
 }
 
