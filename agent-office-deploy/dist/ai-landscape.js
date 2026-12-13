@@ -1199,7 +1199,6 @@
     list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
     info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>',
-    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
     external: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></svg>'
   };
 
@@ -1250,26 +1249,15 @@
     const root = document.getElementById("ai-landscape-root");
     if (!root) return;
     const list = filteredAis();
-    const modelCount = ais.reduce((sum, ai) => sum + ai.submodels.length, 0);
     root.innerHTML = `
       <div class="ai-shell">
         <header class="ai-header">
           <div class="ai-header-main">
             <div class="ai-kicker">Agent Office · Model &amp; agent catalog</div>
             <h1 class="ai-title">AI Models</h1>
-            <p class="ai-subtitle">A working catalog of AI models and agents, grouped by category. Each entry covers what it is best for, its strengths and limits, API access, a relative cost tier, and a link to its update log.</p>
             <p class="ai-updated">Models last changed <time datetime="${CATALOG_UPDATED}">${formatCatalogStamp(CATALOG_UPDATED)}</time></p>
           </div>
-          <dl class="ai-stats">
-            <div class="ai-stat"><dt>Platforms</dt><dd>${ais.length}</dd></div>
-            <div class="ai-stat"><dt>Models</dt><dd>${modelCount}</dd></div>
-            <div class="ai-stat"><dt>Categories</dt><dd>${categoryOrder.length}</dd></div>
-          </dl>
         </header>
-
-        <div class="ai-notices">
-          <div class="ai-notice">${ICONS.shield}<p><strong>Security.</strong> Only connect trusted MCP servers and install skills or plugins you have read; review permissions before giving agents file, browser, database, repo, or API access.</p></div>
-        </div>
 
         <section class="ai-toolbar" aria-label="AI Models filters">
           <label class="ai-search-wrap">

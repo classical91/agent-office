@@ -79,13 +79,6 @@
   color: var(--ai-text-strong);
 }
 
-.ai-subtitle {
-  margin: 12px 0 0;
-  color: var(--ai-text-quiet);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
 .ai-updated {
   margin: 12px 0 0;
   color: var(--muted);
@@ -95,82 +88,6 @@
 .ai-updated time {
   color: var(--text);
   font-weight: 600;
-}
-
-.ai-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(96px, auto));
-  margin: 0;
-  border: 1px solid var(--ai-border);
-  border-radius: var(--radius-lg, 12px);
-  background: var(--ai-surface);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.ai-stat {
-  padding: 14px 20px;
-}
-
-.ai-stat + .ai-stat {
-  border-left: 1px solid var(--ai-border);
-}
-
-.ai-stat dt {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.ai-stat dd {
-  margin: 4px 0 0;
-  color: var(--ai-text-strong);
-  font-size: 24px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/* ----------------------------------------------------------------- Notices */
-
-.ai-notices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.ai-notice {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  border: 1px solid var(--ai-border);
-  border-radius: var(--radius-md, 8px);
-  background: var(--ai-surface);
-  padding: 12px 14px;
-  color: var(--ai-text-quiet);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.ai-notice p {
-  margin: 0;
-}
-
-.ai-notice strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.ai-notice svg {
-  margin-top: 1px;
-  color: var(--muted);
-}
-
-.ai-notice.warning svg {
-  color: var(--yellow, #eab308);
 }
 
 /* ----------------------------------------------------------------- Toolbar */
@@ -1255,12 +1172,6 @@
     align-items: stretch;
     gap: 18px;
   }
-  .ai-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .ai-notices {
-    grid-template-columns: 1fr;
-  }
   .ai-toolbar {
     margin-left: -18px;
     margin-right: -18px;
@@ -1278,12 +1189,6 @@
   }
   .ai-seg span {
     display: none;
-  }
-  .ai-stat {
-    padding: 12px 14px;
-  }
-  .ai-stat dd {
-    font-size: 20px;
   }
   .ai-grid {
     grid-template-columns: 1fr;
