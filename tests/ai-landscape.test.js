@@ -112,10 +112,9 @@ test('the list view shows one row per model and keeps the category filter', () =
   const html = root.innerHTML;
   assert.match(html, /data-view="list"[^>]*aria-pressed="true"/);
   assert.doesNotMatch(html, /<article class="ai-card/);
-  const models = (SOURCE.match(/^\s+model\("/gm) || []).length;
-  const rows = (html.match(/<tr data-list-row=/g) || []).length;
-  assert.equal(rows, models);
-  assert.ok(html.includes('data-list-row="GPT-6.2 Astra"'));
+  // Platform groups start collapsed: no model rows until one is opened.
+  assert.equal((html.match(/<tr data-list-row=/g) || []).length, 0);
+  assert.match(html, /data-toggle-platform="ChatGPT" aria-expanded="false"/);
 });
 
 test('the list view groups models under one header per platform', () => {
@@ -135,7 +134,15 @@ test('the list view groups models under one header per platform', () => {
   const platforms = (SOURCE.match(/^\s+group: "/gm) || []).length;
   assert.equal(groups, platforms);
   const chatgpt = html.slice(html.indexOf('data-list-group="ChatGPT"'));
-  const block = chatgpt.slice(0, chatgpt.indexOf('</tbody>'));
-  assert.ok(block.includes('data-list-row="GPT-6.2 Astra"'));
-  assert.ok(!block.includes('data-list-row="Claude Fable 5.2"'));
+  const head = chatgpt.slice(0, chatgpt.indexOf('</tbody>'));
+  assert.match(head, /6 models/);
+  // A search opens the groups it matches, listing each model once.
+  let toggle;
+  const searchRoot = { innerHTML: '', querySelector: sel => (sel === '#ai-search' ? { addEventListener: (_, fn) => { toggle = fn; } } : null), querySelectorAll: () => [] };
+  const doc2 = { ...document, getElementById: id => (id === 'ai-landscape-root' ? searchRoot : null) };
+  const ctx2 = { window: {}, document: doc2, console, localStorage };
+  vm.runInNewContext(SOURCE, ctx2, { timeout: 2000 });
+  ctx2.window.AILandscape.render();
+  toggle({ target: { value: 'GPT-6.2' } });
+  assert.ok(searchRoot.innerHTML.includes('data-list-row="GPT-6.2 Astra"'));
 });
