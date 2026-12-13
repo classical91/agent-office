@@ -1312,7 +1312,7 @@
               const key = rowKey(ai, m);
               const open = state.openRows.has(key);
               return `
-              <tr class="ai-list-row${open ? " open" : ""}" data-list-row="${esc(m.name)}" data-row-key="${esc(key)}">
+              <tr data-list-row="${esc(m.name)}" class="ai-list-row${open ? " open" : ""}" data-row-key="${esc(key)}">
                 <td class="ai-list-model">
                   <button class="ai-list-toggle" type="button" data-toggle-row="${esc(key)}" aria-expanded="${open ? "true" : "false"}">
                     <span class="ai-list-chevron">${ICONS.chevron}</span>
