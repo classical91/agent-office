@@ -1375,7 +1375,7 @@
         </button>
         <div class="ai-card-links">${updateLinksFor(ai, active)}</div>
         <div class="ai-card-body">
-          ${hasTabs ? `<div class="ai-model-tabs" role="group" aria-label="${esc(ai.name)} models">${ai.submodels.map(m => `<button class="ai-model-tab ${m.name === active.name ? "active" : ""}" data-model-ai="${esc(ai.name)}" data-model-name="${esc(m.name)}" type="button" aria-pressed="${m.name === active.name ? "true" : "false"}">${esc(m.name)}</button>`).join("")}</div>` : ""}
+          ${hasTabs ? `<label class="ai-model-picker"><span>Model</span><span class="ai-model-select-wrap"><select class="ai-model-select" data-model-select="${esc(ai.name)}" aria-label="${esc(ai.name)} model">${ai.submodels.map(m => `<option value="${esc(m.name)}"${m.name === active.name ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>${ICONS.chevron}</span></label>` : ""}
           <div class="ai-model-detail">
             <div class="ai-model-title"><span>${esc(active.name)}</span><span class="ai-model-badge">${esc(active.badge)}</span></div>
             <p class="ai-model-copy">${esc(active.desc)}</p>
@@ -1517,11 +1517,11 @@
       else { state.openCards.add(name); state.justOpened = name; }
       renderKeepingFocus("data-toggle-card", name);
     }));
-    root.querySelectorAll("[data-model-ai]").forEach(button => button.addEventListener("click", event => {
-      event.stopPropagation();
-      state.openCards.add(button.dataset.modelAi);
-      state.activeModels[button.dataset.modelAi] = button.dataset.modelName;
-      renderKeepingFocus("data-model-name", button.dataset.modelName);
+    root.querySelectorAll("[data-model-select]").forEach(select => select.addEventListener("change", () => {
+      const name = select.dataset.modelSelect;
+      state.openCards.add(name);
+      state.activeModels[name] = select.value;
+      renderKeepingFocus("data-model-select", name);
     }));
   }
 
