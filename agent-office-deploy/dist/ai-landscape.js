@@ -1144,7 +1144,7 @@
   const burnMap = { "Very light": 1, "Light": 2, "Light to moderate": 2.5, "Moderate": 3, "Moderate to heavy": 3.5, "Heavy": 4, "Very heavy": 5, "Opaque": 3, "Variable": 3 };
   const categoryFilters = ["All"].concat(categoryOrder);
   const VIEW_KEY = "ao-ai-landscape-view";
-  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), openRows: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
+  const state = { view: savedView(), category: "All", query: "", openCards: new Set(), openRows: new Set(), collapsedPlatforms: new Set(), collapsedGroups: new Set(), activeModels: {}, justOpened: null };
   let rendered = false;
 
   // Cards or a compact list of every model; remembered between visits.
@@ -1299,19 +1299,51 @@
 
 
   // One row per model, across every platform that passes the filters.
+  // One group per platform (ChatGPT, Claude, Gemini, ...), each listing its
+  // models underneath. A group's header collapses or expands it.
   function listSection(list) {
-    const rows = categoryOrder.flatMap(cat => list.filter(ai => ai.group === cat).flatMap(ai => ai.submodels.map(m => ({ ai, m }))));
-    if (!rows.length) return emptyState();
+    const platforms = categoryOrder.flatMap(cat => list.filter(ai => ai.group === cat));
+    if (!platforms.length) return emptyState();
+    const total = platforms.reduce((n, ai) => n + ai.submodels.length, 0);
     return `
       <section class="ai-section ai-list-section">
-        <p class="ai-result-count">${rows.length} model${rows.length === 1 ? "" : "s"} across ${list.length} platform${list.length === 1 ? "" : "s"}</p>
+        <p class="ai-result-count">${total} model${total === 1 ? "" : "s"} across ${platforms.length} platform${platforms.length === 1 ? "" : "s"}</p>
         <div class="ai-list-scroll">
           <table class="ai-list">
-            <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th></tr></thead>
-            <tbody>${rows.map(({ ai, m }) => {
-              const key = rowKey(ai, m);
-              const open = state.openRows.has(key);
-              return `
+            <thead><tr><th>Model</th><th>Tier</th><th>Cost</th><th>API burn</th></tr></thead>
+            ${platforms.map(listGroup).join("")}
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function listGroup(ai) {
+    const collapsed = state.collapsedPlatforms.has(ai.name);
+    const count = ai.submodels.length;
+    return `
+            <tbody class="ai-list-group${collapsed ? " collapsed" : ""}" data-list-group="${esc(ai.name)}">
+              <tr class="ai-list-group-head">
+                <th colspan="4" scope="rowgroup">
+                  <div class="ai-list-group-bar">
+                    <button class="ai-list-group-toggle" type="button" data-toggle-platform="${esc(ai.name)}" aria-expanded="${collapsed ? "false" : "true"}">
+                      <span class="ai-list-chevron">${ICONS.chevron}</span>
+                      <span class="ai-list-group-name">${esc(ai.name)}</span>
+                      <span class="ai-list-group-meta">${esc(ai.company)} &middot; ${esc(ai.group)}</span>
+                      <span class="ai-list-group-count">${count} model${count === 1 ? "" : "s"}</span>
+                    </button>
+                    ${ai.website ? `<a class="ai-list-group-link" href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">Website ${ICONS.external}</a>` : ""}
+                  </div>
+                </th>
+              </tr>
+              ${collapsed ? "" : ai.submodels.map(m => listRow(ai, m)).join("")}
+            </tbody>`;
+  }
+
+  function listRow(ai, m) {
+    const key = rowKey(ai, m);
+    const open = state.openRows.has(key);
+    return `
               <tr data-list-row="${esc(m.name)}" class="ai-list-row${open ? " open" : ""}" data-row-key="${esc(key)}">
                 <td class="ai-list-model">
                   <button class="ai-list-toggle" type="button" data-toggle-row="${esc(key)}" aria-expanded="${open ? "true" : "false"}">
@@ -1322,20 +1354,11 @@
                     </span>
                   </button>
                 </td>
-                <td class="ai-list-platform" data-label="Platform">${ai.website ? `<a href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">${esc(ai.name)}</a>` : esc(ai.name)}<div class="ai-list-sub">${esc(ai.company)}</div></td>
-                <td class="ai-list-cat" data-label="Category">${esc(ai.group)}</td>
                 <td class="ai-list-badge" data-label="Tier"><span class="ai-tag">${esc(m.badge)}</span></td>
                 <td class="ai-list-tier" data-label="Cost">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
                 <td class="ai-list-tier" data-label="API burn">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
               </tr>${open ? listDetailRow(ai, m) : ""}`;
-            }).join("")}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    `;
   }
-
 
   function rowKey(ai, m) {
     return `${ai.name}::${m.name}`;
@@ -1346,7 +1369,7 @@
   function listDetailRow(ai, m) {
     return `
               <tr class="ai-list-detail-row">
-                <td colspan="6">
+                <td colspan="4">
                   <div class="ai-list-detail">
                     <p class="ai-list-detail-desc">${esc(m.desc)}</p>
                     <dl class="ai-list-detail-facts">
@@ -1560,6 +1583,12 @@
       if (state.openRows.has(key)) state.openRows.delete(key);
       else state.openRows.add(key);
       renderKeepingFocus("data-toggle-row", key);
+    }));
+    root.querySelectorAll("[data-toggle-platform]").forEach(button => button.addEventListener("click", () => {
+      const name = button.dataset.togglePlatform;
+      if (state.collapsedPlatforms.has(name)) state.collapsedPlatforms.delete(name);
+      else state.collapsedPlatforms.add(name);
+      renderKeepingFocus("data-toggle-platform", name);
     }));
     // A click anywhere on a row opens it too, except on its links.
     root.querySelectorAll("tr[data-row-key]").forEach(row => row.addEventListener("click", event => {
