@@ -1307,7 +1307,7 @@
         <p class="ai-result-count">${rows.length} model${rows.length === 1 ? "" : "s"} across ${list.length} platform${list.length === 1 ? "" : "s"}</p>
         <div class="ai-list-scroll">
           <table class="ai-list">
-            <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th><th>Best for</th></tr></thead>
+            <thead><tr><th>Model</th><th>Platform</th><th>Category</th><th>Tier</th><th>Cost</th><th>API burn</th></tr></thead>
             <tbody>${rows.map(({ ai, m }) => {
               const key = rowKey(ai, m);
               const open = state.openRows.has(key);
@@ -1327,7 +1327,6 @@
                 <td class="ai-list-badge" data-label="Tier"><span class="ai-tag">${esc(m.badge)}</span></td>
                 <td class="ai-list-tier" data-label="Cost">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</td>
                 <td class="ai-list-tier" data-label="API burn">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</td>
-                <td class="ai-list-use" data-label="Best for">${esc(m.use)}</td>
               </tr>${open ? listDetailRow(ai, m) : ""}`;
             }).join("")}
             </tbody>
@@ -1342,33 +1341,21 @@
     return `${ai.name}::${m.name}`;
   }
 
-  // The specs and descriptions shown under a list row once it is opened:
-  // the same details a card shows for its selected model.
+  // What an opened list row shows underneath it: only what the row itself
+  // does not already show (name, tier, cost and burn stay in the row).
   function listDetailRow(ai, m) {
     return `
               <tr class="ai-list-detail-row">
-                <td colspan="7">
+                <td colspan="6">
                   <div class="ai-list-detail">
-                    <div class="ai-list-detail-main">
-                      <div class="ai-model-title"><span>${esc(m.name)}</span><span class="ai-model-badge">${esc(m.badge)}</span></div>
-                      <p class="ai-model-copy">${esc(m.desc)}</p>
-                      <div class="ai-metrics">
-                        <div class="ai-metric"><span>Token cost</span><div class="ai-metric-value">${meter(m.cost, costMap[m.cost] || 3, COST_MAX)}</div></div>
-                        <div class="ai-metric"><span>API burn</span><div class="ai-metric-value">${meter(m.burn, burnMap[m.burn] || 3, BURN_MAX)}</div></div>
-                      </div>
-                      <p class="ai-model-use"><span>Use case</span>${esc(m.use)}</p>
-                    </div>
-                    <div class="ai-list-detail-side">
-                      <div class="ai-use-head">About ${esc(ai.name)}</div>
-                      <p class="ai-desc">${esc(ai.bestFor)}</p>
-                      <div class="ai-tags">
-                        <span class="ai-tag ai-tag-api">API: ${esc(ai.api)}</span>
-                        ${ai.strengths.map(tag => `<span class="ai-tag">${esc(tag)}</span>`).join("")}
-                      </div>
-                      <dl class="ai-facts">
-                        <div><dt>API access</dt><dd>${esc(ai.api)}<span class="ai-api-note">${esc(ai.apiNote)}</span></dd></div>
-                        <div><dt>Limits</dt><dd>${esc(ai.limits)}</dd></div>
-                      </dl>
+                    <p class="ai-list-detail-desc">${esc(m.desc)}</p>
+                    <dl class="ai-list-detail-facts">
+                      <div><dt>Best for</dt><dd>${esc(m.use)}</dd></div>
+                      <div><dt>API access</dt><dd>${esc(ai.api)} &middot; ${esc(ai.apiNote)}</dd></div>
+                      <div><dt>Limits</dt><dd>${esc(ai.limits)}</dd></div>
+                    </dl>
+                    <div class="ai-list-detail-foot">
+                      <div class="ai-tags">${ai.strengths.map(tag => `<span class="ai-tag">${esc(tag)}</span>`).join("")}</div>
                       ${updateLinksFor(ai, m)}
                       ${ai.website ? `<a class="ai-card-link" href="${esc(ai.website)}" target="_blank" rel="noopener noreferrer">Open website ${ICONS.external}</a>` : ""}
                     </div>
