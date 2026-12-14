@@ -98,6 +98,13 @@
       surface: 'rgba(20, 184, 166, 0.20)',
       border: 'rgba(45, 212, 191, 0.55)',
       dot: '#2dd4bf'
+    },
+    study: {
+      label: 'Study',
+      color: '#ddd6fe',
+      surface: 'rgba(139, 92, 246, 0.20)',
+      border: 'rgba(167, 139, 250, 0.55)',
+      dot: '#a78bfa'
     }
   };
 
@@ -119,6 +126,7 @@
   }
 
   function wellnessCategory(item) {
+    if (item && item.source === 'study') return 'study';
     return item && item.source === 'meal' ? 'diet' : 'workout';
   }
 
@@ -963,7 +971,7 @@
 
   const WELLNESS_PREF_KEY = 'ao-calendar-wellness';
   const WELLNESS_LANES = ['all'];
-  const WELLNESS_SOURCE_LABELS = { workout: 'Workouts', meals: 'Meals' };
+  const WELLNESS_SOURCE_LABELS = { workout: 'Workouts', meals: 'Meals', study: 'Study plan' };
   let wellnessTicket = 0;
 
   function readWellnessPreference() {
@@ -1033,6 +1041,8 @@
   // its writes to Google.
   function isWellnessPaused(item) {
     const paused = (state.wellnessGoogleSync && state.wellnessGoogleSync.paused) || {};
+    // The study plan is never written to Google, so there is nothing to pause.
+    if (item.source === 'study') return false;
     return item.source === 'meal' ? Boolean(paused.meals) : Boolean(paused.workout);
   }
 
@@ -1101,7 +1111,7 @@
   }
 
   function renderWellnessAgendaRow(item) {
-    const detail = item.source === 'workout'
+    const detail = item.source === 'workout' || item.source === 'study'
       ? item.subtitle || item.appLabel
       : item.appLabel;
     return '<button type="button" class="' + wellnessClasses('calendar-agenda-row calendar-countdown-row', item) + '"'
@@ -1134,17 +1144,17 @@
     const count = on ? visibleWellness().length : state.wellnessItems.length;
     const toggle = '<button type="button" class="calendar-lane-chip calendar-countdown-toggle calendar-wellness-toggle' + (on ? ' active' : '') + '"'
       + ' aria-pressed="' + (on ? 'true' : 'false') + '" onclick="CAL.toggleWellness()">'
-      + '<span aria-hidden="true">&#127947;</span> Workouts &amp; meals'
+      + '<span aria-hidden="true">&#127947;</span> Workouts, meals &amp; study'
       + (state.wellnessStatus === 'ready' ? '<span class="calendar-lane-count">' + count + '</span>' : '')
       + '</button>';
     let body = '';
     if (on) {
       if (state.wellnessStatus === 'loading' || state.wellnessStatus === 'idle') {
-        body = '<span class="calendar-countdown-status">Loading workouts and meals…</span>';
+        body = '<span class="calendar-countdown-status">Loading workouts, meals and study…</span>';
       } else if (state.wellnessStatus === 'locked') {
         body = '';
       } else if (state.wellnessStatus === 'error') {
-        body = '<span class="calendar-countdown-status is-error">Workouts and meals unavailable' + (state.wellnessError ? ' (' + escapeHtml(state.wellnessError) + ')' : '') + '.</span>'
+        body = '<span class="calendar-countdown-status is-error">Workouts, meals and study unavailable' + (state.wellnessError ? ' (' + escapeHtml(state.wellnessError) + ')' : '') + '.</span>'
           + '<button type="button" class="calendar-lane-chip" onclick="CAL.loadWellness(true)">Retry</button>';
       } else {
         body = wellnessSourceNotes() + renderWellnessGoogleSync();

@@ -35,6 +35,7 @@ const SERVER_ONLY_MODULES = new Set([
   'calendar-countdowns.js',
   'calendar-google-sync.js',
   'calendar-scheduling.js',
+  'calendar-study.js',
   'calendar-wellness-sync.js',
   'calendar-wellness.js',
   'countdowns.js',

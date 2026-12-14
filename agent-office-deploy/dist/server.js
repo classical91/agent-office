@@ -16,6 +16,7 @@ const reminderTime = require('./reminder-time.js');
 const countdowns = require('./countdowns.js');
 const calendarCountdowns = require('./calendar-countdowns.js');
 const calendarWellness = require('./calendar-wellness.js');
+const calendarStudy = require('./calendar-study.js');
 const wellnessSync = require('./calendar-wellness-sync.js');
 const resetTimers = require('./reset-timers.js');
 const monthBill = require('./month-bill.js');
@@ -105,6 +106,8 @@ const PASSPHRASE_HASH = resolvePassphraseHash();
 // Workouts and meals for the Calendar are read from their own apps; the reader
 // keeps each answer for a minute so switching views does not re-ask them.
 const wellnessReader = calendarWellness.createWellnessReader();
+// Academic Hub's study plan: drawn beside workouts and meals, never synced to Google.
+const studyReader = calendarStudy.createStudyReader();
 const IS_DEPLOYED = isDeployedEnvironment();
 const SESSION_SECRET = String(process.env.SESSION_SECRET || '').trim();
 const SESSION_SECRET_MIN_LENGTH = 32;
@@ -8316,8 +8319,19 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: range.error });
         return;
       }
+      const [wellness, study] = await Promise.all([
+        wellnessReader.read({ from: range.from, to: range.to, now, deployed: IS_DEPLOYED }),
+        studyReader.read({ from: range.from, to: range.to, now, deployed: IS_DEPLOYED }),
+      ]);
+      // Study markers ride along for drawing only. The Google sync reads
+      // wellnessReader itself, so it never sees them.
+      const items = wellness.items.concat(study.items)
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || String(a.source).localeCompare(String(b.source)));
       sendJson(res, 200, {
-        ...(await wellnessReader.read({ from: range.from, to: range.to, now, deployed: IS_DEPLOYED })),
+        ...wellness,
+        items,
+        sources: { ...wellness.sources, study: study.status },
+        counts: { ...wellness.counts, items: items.length, study: study.items.length },
         timezone: process.env.TZ,
         googleSync: {
           auto: WELLNESS_SYNC_INTERVAL_MS > 0,

@@ -638,6 +638,16 @@ Hub's Daily Dashboard reads. The rules:
 - Each upstream answer is reused for a minute, so switching between month,
   week and day does not re-ask both apps.
 
+**Study plan.** The same layer also draws Academic Hub's weekly study rotation
+(`calendar-study.js`): one marker a day from today, listing what that day plans
+(Flashcards, AI Daily Test, Language Reading), with today's lines marked done
+from Academic Hub's own record. It reads
+`GET /api/integrations/main-hub/status?date=` with the integration token, the
+same route and token main-hub uses, and draws the next seven days from its
+`week`. Markers sit at 19:00 (`CALENDAR_STUDY_TIME` moves them) and take no
+time. They are **never written into Google Calendar**: the Google sync reads
+workouts and meals only. Change the rotation in Academic Hub's Settings.
+
 The diet sync code reads the whole meal plan, so it stays on the server: it
 travels to Nutri-Mind in an `x-sync-code` header, redirects are not followed,
 HTTPS is required on a deployed host, and the browser only ever gets titles
@@ -1713,6 +1723,12 @@ Dropbox-related variables:
 - `CALENDAR_WELLNESS_TIMES` — optional nominal times for those markers and
   the Google events written from them, as
   `workout=17:30,morning=08:00,afternoon=12:30,night=18:30` (any subset).
+- `ACADEMIC_HUB_BASE_URL` / `ACADEMIC_HUB_TOKEN` — Academic Hub and its
+  `INTEGRATION_TOKEN`, for the study plan on the same layer. The same values
+  the Main Hub uses for its Daily Learning card. The token stays on the
+  server; the browser gets item names and done flags only.
+- `CALENDAR_STUDY_TIME` — optional nominal time for the study markers
+  (default `19:00`).
 - `CALENDAR_WELLNESS_SYNC_INTERVAL_MS` — how often workouts and meals are
   written into Google Calendar (default `900000`, 15 minutes; minimum one
   minute; `0` turns the automatic pass off and leaves **Sync to Google now**).
