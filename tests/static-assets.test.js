@@ -322,13 +322,17 @@ test('Dev Links API/Token Services includes credentials and API key pages', () =
   assert.match(section, /http:\/\/127\.0\.0\.1:18789\/settings\/secrets/);
   assert.match(section, />OpenClaw Secrets</);
   assert.doesNotMatch(page, /Tokens &amp; Credentials/);
-  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 9);
+  assert.equal((section.match(/class="dev-link-card"/g) || []).length, 10);
   assert.match(section, /https:\/\/chart-img\.com\//);
+  assert.match(section, /href="https:\/\/kie\.ai\/api-key"/);
+  assert.match(section, />Kie\.ai API Keys</);
   assert.match(section, /https:\/\/console\.x\.ai\/team\/9a1fb5df-4e2d-4777-8403-a883dc1e3478\/api-keys/);
   assert.match(section, /https:\/\/platform\.openai\.com\/api-keys/);
   assert.match(section, /https:\/\/railway\.com\/account\/tokens/);
   assert.match(section, /https:\/\/platform\.claude\.com\/settings\/keys/);
   assert.match(section, /https:\/\/cloud\.google\.com\/apis\?hl=en/);
+  assert.ok(section.indexOf('>Claude API Keys<') < section.indexOf('>GitHub Access Tokens<'));
+  assert.doesNotMatch(section, /<small>/);
 });
 
 test('Dev Links AI Services lists AI assistants and tools after API/Token Services', () => {

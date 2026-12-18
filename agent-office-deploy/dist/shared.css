@@ -4284,6 +4284,29 @@
   text-align: right;
 }
 
+.dev-link-section--plain,
+.dev-link-section--plain:not(.is-collapsed),
+.dev-page .dev-link-section--plain .dev-link-grid,
+.dev-page .dev-link-section--plain .dev-link-card {
+  border: 0;
+  background: transparent;
+}
+
+.dev-page .dev-link-section--plain .dev-link-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.dev-page .dev-link-section--plain .dev-link-card {
+  padding: 7px 10px;
+}
+
+.dev-page .dev-link-section--plain .dev-link-card:hover,
+.dev-page .dev-link-section--plain .dev-link-card:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: none;
+}
+
 @media (max-width: 1080px) {
   .dev-page.is-list-view .dev-link-host { display: none; }
   .dev-link-grid {
