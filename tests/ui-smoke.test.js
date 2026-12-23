@@ -250,7 +250,12 @@ test('Platform Watch sidebar navigation and all Settings themes work on desktop 
     if (width < 768) await page.click('.mobile-nav-toggle');
     const intelLink = page.locator('.nav-item[href="/platform-watch.html"]');
     assert.equal(await intelLink.innerText(), 'Platform Watch');
-    assert.equal(await intelLink.evaluate(el => el.previousElementSibling.getAttribute('href')), '/ai.html');
+    assert.equal(await intelLink.evaluate(el => el.previousElementSibling.getAttribute('href')), '/tools.html');
+    assert.equal(await page.locator('.nav-item[href="/ai.html"]').evaluate(el => el.previousElementSibling.getAttribute('href')), '/mission-board.html',
+      'AI Portal sits in the main Navigate section, after Dropbox');
+    const portal = page.locator('.nav-item[href$="/intelligence-portal.html"]');
+    assert.equal(await portal.evaluate(el => el.previousElementSibling.getAttribute('href')), '/ai.html');
+    assert.equal(await portal.getAttribute('target'), '_blank');
     await intelLink.click();
     await page.waitForURL('**/platform-watch.html');
     assert.equal(await page.locator('#view-platform-watch').isVisible(), true);
