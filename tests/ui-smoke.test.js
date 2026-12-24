@@ -270,6 +270,10 @@ test('Platform Watch sidebar navigation and all Settings themes work on desktop 
     assert.equal(await page.locator('.ao-page-title').innerText(), 'Platform Watch');
     assert.equal(await page.locator('#calendar-app').count(), 0);
     if (width < 768) await page.click('.mobile-nav-toggle');
+    // Dropdowns start closed: open Planning Tools, then Calendar's own, whose
+    // row follows its link only once it is open.
+    await page.locator('[data-nav-sub="planning"] > .nav-item-label').click();
+    await page.locator('[data-nav-sub="calendar"] > .nav-sub-chevron').click();
     await page.locator('.nav-panel .nav-item[href="/calendar-v3.html"]').click();
     await page.waitForURL('**/calendar-v3.html');
     assert.equal(await page.locator('#view-calendar-v3').isVisible(), true);
@@ -744,6 +748,36 @@ test('Planning Tools groups its pages and Calendar contains Planning Mode', asyn
   assert.equal(await calendar.locator(':scope > .nav-sub .nav-item').getAttribute('href'), '/planning.html');
   assert.equal(await page.locator('.nav-items-wrap > .nav-item[href="/mission-board.html"]').count(), 1,
     'Dropbox remains outside Planning Tools');
+});
+
+test('sidebar dropdowns are closed again after a refresh', async t => {
+  if (skipReason) return t.skip(skipReason);
+
+  for (const width of [1440, 390]) {
+    const { page, problems } = await openPage(t);
+    await page.setViewportSize({ width, height: 900 });
+    // Planning Mode sits two dropdowns deep, so this page is inside both.
+    await page.goto(`${server.origin}/planning.html`, { waitUntil: 'domcontentloaded' });
+    const openCount = () => page.locator('.nav-item-parent:not(.collapsed)').count();
+    const planningMode = page.locator('.nav-sub .nav-item[href="/planning.html"]');
+    assert.equal(await openCount(), 0);
+    assert.equal(await planningMode.isVisible(), false);
+
+    // On a phone the drawer has to stay up while its dropdowns are opened.
+    if (width < 768) await page.click('.mobile-nav-toggle');
+    await page.locator('[data-nav-sub="planning"] > .nav-item-label').click();
+    await page.locator('[data-nav-sub="calendar"] > .nav-sub-chevron').click();
+    await planningMode.click({ trial: true });
+    assert.equal(await openCount(), 2);
+    // Once open, neither list is held to a height that clips its rows.
+    await page.waitForFunction(() => ['planning', 'calendar'].every(name =>
+      getComputedStyle(document.querySelector(`[data-nav-sub="${name}"] + .nav-sub`)).maxHeight === 'none'), null, { timeout: 5000 });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.equal(await openCount(), 0);
+    assert.equal(await planningMode.isVisible(), false);
+    assert.deepEqual(problems, []);
+  }
 });
 
 test('a planning item can be added, ticked, done and removed from the page', async t => {

@@ -1949,16 +1949,15 @@ function toggleNav(labelEl) {
 // also a link (Calendar) follows the link once it is open; the chevron alone
 // still collapses it again. OpenClaw HQ is the exception: its row is always
 // the home link, and only its chevron opens the sub-menu.
-function setNavSubOpen(parentEl, open, animate) {
+// Every sub-menu starts closed on each load: scripts/shell/shell.html marks the
+// rows collapsed and nothing is remembered. shared.css tints a closed row that
+// holds the current page.
+function setNavSubOpen(parentEl, open) {
   const sub = parentEl.parentElement && parentEl.parentElement.querySelector('.nav-sub');
   if (!sub) return;
   const chevron = parentEl.querySelector('.nav-sub-chevron');
   parentEl.classList.toggle('collapsed', !open);
   if (chevron) chevron.setAttribute('aria-expanded', String(open));
-  if (!animate) {
-    sub.style.maxHeight = open ? 'none' : '0px';
-    return;
-  }
   if (open) {
     sub.style.maxHeight = sub.scrollHeight + 'px';
     sub.addEventListener('transitionend', () => {
@@ -1988,10 +1987,7 @@ function toggleNavSub(e, chevronEl) {
   const parentEl = chevronEl.closest('.nav-item-parent');
   if (!parentEl) return;
   const open = parentEl.classList.contains('collapsed');
-  setNavSubOpen(parentEl, open, true);
-  const state = getNavState();
-  state['sub:' + (parentEl.dataset.navSub || 'nav')] = !open;
-  saveNavState(state);
+  setNavSubOpen(parentEl, open);
 }
 
 // Which nav row is highlighted is read off the URL rather than written into
@@ -2317,14 +2313,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.addEventListener('click', openNavSubFromRow, true);
   const state = getNavState();
-  document.querySelectorAll('.nav-item-parent').forEach(parentEl => {
-    const sub = parentEl.parentElement && parentEl.parentElement.querySelector('.nav-sub');
-    if (!sub) return;
-    // Open by default; always reveal the page you're on, otherwise honour the saved choice.
-    const hasActiveChild = !!sub.querySelector('.nav-item.active');
-    const open = hasActiveChild || state['sub:' + (parentEl.dataset.navSub || 'nav')] !== true;
-    setNavSubOpen(parentEl, open, false);
-  });
   document.querySelectorAll('.nav-label').forEach(labelEl => {
     const wrap = labelEl.nextElementSibling;
     if (!wrap || !wrap.classList.contains('nav-items-wrap')) return;
@@ -2457,9 +2445,10 @@ function toggleMobileNav() {
 function closeMobileNav() {
   setMobileNavOpen(false);
 }
-// Close the drawer when a row in it is tapped — on a phone, and in focus mode
+// Close the drawer when a link in it is tapped — on a phone, and in focus mode
 // at any width, where the drawer is the only way the sidebar is on screen.
-document.querySelectorAll('.nav-item').forEach(el => {
+// Rows that only open a dropdown are not links, and leave the drawer up.
+document.querySelectorAll('a.nav-item').forEach(el => {
   el.addEventListener('click', () => {
     if (window.innerWidth <= 768 || document.documentElement.classList.contains('ao-focus')) closeMobileNav();
   });
