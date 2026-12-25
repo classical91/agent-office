@@ -33,19 +33,50 @@ const releaseFeed = require('./intel-radar-watch.js').createReleaseFeed();
 process.env.TZ = process.env.APP_TIMEZONE || 'America/Vancouver';
 
 const PORT = process.env.PORT || 3000;
-const DROPS_FILE = path.resolve(__dirname, process.env.DROPS_FILE || 'drops.json');
-const MEMORIES_FILE = path.resolve(__dirname, process.env.MEMORIES_FILE || 'memories.json');
-const PROJECTS_FILE = path.resolve(__dirname, process.env.PROJECTS_FILE || 'projects.json');
-const AGENTS_FILE = path.resolve(__dirname, process.env.AGENTS_FILE || 'agents.json');
-const CALENDAR_EVENTS_FILE = path.resolve(__dirname, process.env.CALENDAR_EVENTS_FILE || 'calendar-events.json');
-const CALENDAR_DISABLED_RECURRING_FILE = path.resolve(__dirname, process.env.CALENDAR_DISABLED_RECURRING_FILE || 'calendar-disabled-recurring.json');
-const CALENDAR_RECURRING_OVERRIDES_FILE = path.resolve(__dirname, process.env.CALENDAR_RECURRING_OVERRIDES_FILE || 'calendar-recurring-overrides.json');
-const APP_SETTINGS_FILE = path.resolve(__dirname, process.env.APP_SETTINGS_FILE || '.app-settings.json');
-const STREAKS_FILE = path.resolve(__dirname, process.env.STREAKS_FILE || 'streaks.json');
-const STREAK_DAYS_FILE = path.resolve(__dirname, process.env.STREAK_DAYS_FILE || 'streak-days.json');
-const COUNTDOWNS_FILE = path.resolve(__dirname, process.env.COUNTDOWNS_FILE || 'countdowns.json');
-const VISITS_FILE = path.resolve(__dirname, process.env.VISITS_FILE || 'visits.json');
-const EXECUTION_RECEIPTS_FILE = path.resolve(__dirname, process.env.EXECUTION_RECEIPTS_FILE || 'execution-receipts.json');
+// Where the file-storage fallback (no DATABASE_URL) keeps its data. dist/ is the
+// web root, so these files used to sit beside the pages they must never be
+// served with; static-files.js refuses them now, and they live one level up,
+// outside the web root, unless DATA_DIR says otherwise. A *_FILE variable still
+// names one file directly, resolved against dist/ as it always was.
+const DATA_DIR = path.resolve(__dirname, process.env.DATA_DIR || '../data');
+const LEGACY_DATA_FILES = [];
+function dataFile(envName, fileName) {
+  if (process.env[envName]) return path.resolve(__dirname, process.env[envName]);
+  const file = path.join(DATA_DIR, fileName);
+  LEGACY_DATA_FILES.push({ from: path.join(__dirname, fileName), to: file });
+  return file;
+}
+const DROPS_FILE = dataFile('DROPS_FILE', 'drops.json');
+const MEMORIES_FILE = dataFile('MEMORIES_FILE', 'memories.json');
+const PROJECTS_FILE = dataFile('PROJECTS_FILE', 'projects.json');
+const AGENTS_FILE = dataFile('AGENTS_FILE', 'agents.json');
+const CALENDAR_EVENTS_FILE = dataFile('CALENDAR_EVENTS_FILE', 'calendar-events.json');
+const CALENDAR_DISABLED_RECURRING_FILE = dataFile('CALENDAR_DISABLED_RECURRING_FILE', 'calendar-disabled-recurring.json');
+const CALENDAR_RECURRING_OVERRIDES_FILE = dataFile('CALENDAR_RECURRING_OVERRIDES_FILE', 'calendar-recurring-overrides.json');
+const APP_SETTINGS_FILE = dataFile('APP_SETTINGS_FILE', '.app-settings.json');
+const STREAKS_FILE = dataFile('STREAKS_FILE', 'streaks.json');
+const STREAK_DAYS_FILE = dataFile('STREAK_DAYS_FILE', 'streak-days.json');
+const COUNTDOWNS_FILE = dataFile('COUNTDOWNS_FILE', 'countdowns.json');
+const VISITS_FILE = dataFile('VISITS_FILE', 'visits.json');
+const EXECUTION_RECEIPTS_FILE = dataFile('EXECUTION_RECEIPTS_FILE', 'execution-receipts.json');
+moveLegacyDataFiles();
+
+// Data written by a build from before DATA_DIR existed is still in dist/. Move
+// it, once, so an upgrade keeps its drops and settings instead of starting
+// empty. A file already at the new path wins: it is the newer of the two.
+function moveLegacyDataFiles() {
+  const fsSync = require('fs');
+  for (const { from, to } of LEGACY_DATA_FILES) {
+    if (from === to || !fsSync.existsSync(from) || fsSync.existsSync(to)) continue;
+    try {
+      fsSync.mkdirSync(path.dirname(to), { recursive: true });
+      fsSync.renameSync(from, to);
+      console.log(`Moved ${path.basename(from)} out of the web root to ${to}`);
+    } catch (error) {
+      console.error(`Could not move ${from} to ${to}: ${error.message}`);
+    }
+  }
+}
 const MAX_BODY_BYTES = 50 * 1024;
 // A photographed rota is the one body that is not a few fields of JSON. Base64
 // carries about a third more than the bytes it encodes, so this is the 5MB the
@@ -113,6 +144,10 @@ const RECURRING_CALENDAR_EVENTS = [];
 const KNOWN_RECURRING_SERIES = new Set(RECURRING_CALENDAR_EVENTS.map(item => item.seriesId));
 
 const fileWriteQueues = new Map();
+// 'postgres' or 'file': what createStorage ended up with, which is not always
+// what DATABASE_URL asked for (a missing pg package or an unreachable database
+// falls back to files outside production).
+let storageKind = null;
 const storageReady = createStorage();
 
 // Workflow verification (WORKFLOW_VERIFICATION=off|shadow; off by default).
@@ -333,6 +368,8 @@ function issueSession(res) {
 async function writeFileAtomic(filePath, data, options) {
   const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   try {
+    // DATA_DIR need not exist yet on a fresh checkout.
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
     await fs.writeFile(tempPath, data, options);
     await fs.rename(tempPath, filePath);
   } catch (error) {
@@ -3125,7 +3162,9 @@ async function createStorage() {
     throw new Error('Persistent PostgreSQL storage is required in production; DATABASE_URL is not set.');
   }
   try {
-    const storage = (await createPostgresStorage()) || createFileStorage();
+    const postgres = await createPostgresStorage();
+    storageKind = postgres ? 'postgres' : 'file';
+    const storage = postgres || createFileStorage();
     await storage.deleteAppSetting('google_calendar_account');
     return storage;
   } catch (error) {
@@ -3133,6 +3172,7 @@ async function createStorage() {
       throw new Error(`Persistent PostgreSQL storage is required in production: ${describeDatabaseError(error)}`);
     }
     console.error(`Failed to initialize PostgreSQL storage (${describeDatabaseError(error)}). Falling back to file storage outside production.`);
+    storageKind = 'file';
     const storage = createFileStorage();
     await storage.deleteAppSetting('google_calendar_account');
     return storage;
@@ -9167,10 +9207,10 @@ function onListening(storage) {
   const verifier = verificationFor(storage);
   console.log(`Workflow verification: ${verifier.mode}`);
   verifier.kick();
-  if (process.env.DATABASE_URL) {
+  if (storageKind === 'postgres') {
     console.log('Dropbox storage: PostgreSQL');
   } else {
-    console.log('Dropbox storage: JSON file fallback');
+    console.log(`Dropbox storage: JSON file fallback in ${DATA_DIR}`);
   }
   console.log(`Visitors: keeping ${VISIT_RETENTION_DAYS} days of page views`);
   pruneOldVisits(storage);

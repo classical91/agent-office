@@ -260,6 +260,12 @@ PORT=3000 npm start
 
 Then open <http://localhost:3000>.
 
+Without `DATABASE_URL` the server keeps its data in JSON files under
+`agent-office-deploy/data/` (git-ignored), outside the web root in `dist/`.
+Set `DATA_DIR` to put them somewhere else, or a single `*_FILE` variable (such
+as `DROPS_FILE`) to place one file. Data that an older build wrote into `dist/`
+is moved to the data directory the first time the server starts.
+
 ## Tests
 
 ```bash

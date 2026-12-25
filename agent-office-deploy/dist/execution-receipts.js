@@ -16,6 +16,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs/promises');
+const path = require('path');
 const registry = require('./repository-registry.js');
 
 const SCHEMA_VERSION = 1;
@@ -195,6 +196,7 @@ function createFileReceiptStore(file) {
   }
   async function save(data) {
     const temp = `${file}.${process.pid}.tmp`;
+    await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(temp, JSON.stringify(data, null, 2), 'utf8');
     await fs.rename(temp, file);
   }
