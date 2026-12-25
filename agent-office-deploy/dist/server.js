@@ -66,10 +66,19 @@ moveLegacyDataFiles();
 // empty. A file already at the new path wins: it is the newer of the two.
 function moveLegacyDataFiles() {
   const fsSync = require('fs');
+  // DATA_DIR need not exist yet on a fresh checkout. Created here, once, rather
+  // than on every write, so a *_FILE pointed at a missing directory still fails
+  // loudly instead of quietly making one.
+  if (LEGACY_DATA_FILES.length) {
+    try {
+      fsSync.mkdirSync(DATA_DIR, { recursive: true });
+    } catch (error) {
+      console.error(`Could not create the data directory ${DATA_DIR}: ${error.message}`);
+    }
+  }
   for (const { from, to } of LEGACY_DATA_FILES) {
     if (from === to || !fsSync.existsSync(from) || fsSync.existsSync(to)) continue;
     try {
-      fsSync.mkdirSync(path.dirname(to), { recursive: true });
       fsSync.renameSync(from, to);
       console.log(`Moved ${path.basename(from)} out of the web root to ${to}`);
     } catch (error) {
@@ -368,8 +377,6 @@ function issueSession(res) {
 async function writeFileAtomic(filePath, data, options) {
   const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   try {
-    // DATA_DIR need not exist yet on a fresh checkout.
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
     await fs.writeFile(tempPath, data, options);
     await fs.rename(tempPath, filePath);
   } catch (error) {
