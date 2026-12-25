@@ -8,3 +8,6 @@ agent-office-deploy/dist/.app-settings.json
 agent-office-deploy/dist/visits.json
 agent-office-deploy/graphify-out/
 agent-office-deploy/.playwright-cli/
+# The file-storage fallback's data (no DATABASE_URL): drops, memories, settings
+# with encrypted Google secrets, visitor IPs. Outside the web root on purpose.
+agent-office-deploy/data/
