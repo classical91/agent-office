@@ -256,6 +256,9 @@ test('Platform Watch sidebar navigation and all Settings themes work on desktop 
     const portal = page.locator('.nav-item[href$="/intelligence-portal.html"]');
     assert.equal(await portal.evaluate(el => el.previousElementSibling.getAttribute('href')), '/ai.html');
     assert.equal(await portal.getAttribute('target'), '_blank');
+    const navigate = page.locator('.nav-section').filter({ has: page.locator('.nav-heading', { hasText: /^Navigate$/ }) });
+    const topRows = await navigate.locator('.nav-items-wrap > .nav-item > .nav-item-label').allTextContents();
+    assert.deepEqual(topRows, ['Dropbox', 'AI Portal', 'Intelligence Portal', 'Market Command', 'Main Hub', 'Apps & Sites']);
     await intelLink.click();
     await page.waitForURL('**/platform-watch.html');
     assert.equal(await page.locator('#view-platform-watch').isVisible(), true);
