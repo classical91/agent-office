@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
 <title>Project Rooms - Agent Office</title>
-<link rel="stylesheet" href="shared.css?v=folder-delete-20261117"/>
+<link rel="stylesheet" href="shared.css?v=nav-closed-20261224"/>
 <!-- Restores the saved theme, sidebar state and focus mode before first paint,
      so no page flashes the default accent, a full-width sidebar, or the chrome
      of a page that opens in Focus Mode. ACCENTS mirrors THEMES in
@@ -138,7 +138,7 @@
         <div class="nav-heading">Navigate</div>
         <div class="nav-items-wrap nav-open">
           <div class="nav-group">
-            <a class="nav-item nav-item-parent" href="/" data-nav-area="office" data-nav-sub="office" data-icon="HQ"><span class="nav-item-label">OpenClaw HQ</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle OpenClaw HQ pages" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></a>
+            <a class="nav-item nav-item-parent collapsed" href="/" data-nav-area="office" data-nav-sub="office" data-icon="HQ"><span class="nav-item-label">OpenClaw HQ</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle OpenClaw HQ pages" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></a>
             <div class="nav-sub">
               <a class="nav-item" href="/org-chart.html" data-nav-area="office" data-icon="OC"><span class="nav-item-label">Org Chart</span></a>
               <a class="nav-item" href="/memory.html" data-nav-area="office" data-icon="ME"><span class="nav-item-label">Memory</span></a>
@@ -147,12 +147,12 @@
             </div>
           </div>
           <div class="nav-group">
-            <div class="nav-item nav-item-parent" data-nav-area="planning" data-nav-sub="planning" data-icon="PT" onclick="toggleNavSub(event, this)"><span class="nav-item-label">Planning Tools</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Planning Tools pages" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
+            <div class="nav-item nav-item-parent collapsed" data-nav-area="planning" data-nav-sub="planning" data-icon="PT" onclick="toggleNavSub(event, this)"><span class="nav-item-label">Planning Tools</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Planning Tools pages" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
             <div class="nav-sub">
               <a class="nav-item" href="/mission-board.html?view=ios" data-nav-area="planning" data-icon="FQ"><span class="nav-item-label">Fix Queue</span></a>
               <a class="nav-item" href="/countdowns.html" data-nav-area="planning" data-icon="CD"><span class="nav-item-label">Countdowns</span></a>
               <div class="nav-group">
-                <a class="nav-item nav-item-parent nav-item-feature" href="/calendar-v3.html" data-nav-area="calendar" data-nav-sub="calendar" data-icon="CA"><span class="nav-item-label">Calendar</span><span class="nav-item-badge">Focus</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Calendar pages" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></a>
+                <a class="nav-item nav-item-parent collapsed nav-item-feature" href="/calendar-v3.html" data-nav-area="calendar" data-nav-sub="calendar" data-icon="CA"><span class="nav-item-label">Calendar</span><span class="nav-item-badge">Focus</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Calendar pages" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></a>
                 <div class="nav-sub">
                   <a class="nav-item" href="/planning.html" data-nav-area="planning" data-icon="PM"><span class="nav-item-label">Planning Mode</span></a>
                 </div>
@@ -171,14 +171,14 @@
         <div class="nav-heading">Tools &amp; insights</div>
         <div class="nav-items-wrap nav-open">
           <div class="nav-group">
-            <div class="nav-item nav-item-parent" data-nav-area="automations" data-nav-sub="automations" data-icon="AU" onclick="toggleNavSub(event, this)"><span class="nav-item-label">AI Automations</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle AI Automations pages" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
+            <div class="nav-item nav-item-parent collapsed" data-nav-area="automations" data-nav-sub="automations" data-icon="AU" onclick="toggleNavSub(event, this)"><span class="nav-item-label">AI Automations</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle AI Automations pages" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
             <div class="nav-sub">
               <a class="nav-item" href="http://127.0.0.1:18789/automations" data-icon="OA"><span class="nav-item-label">OpenClaw Automations</span></a>
               <a class="nav-item" href="https://chatgpt.com/scheduled" target="_blank" rel="noopener" data-icon="CS"><span class="nav-item-label">ChatGPT Scheduled</span></a>
             </div>
           </div>
           <div class="nav-group">
-            <div class="nav-item nav-item-parent" data-nav-area="github" data-nav-sub="github" data-icon="GH" onclick="toggleNavSub(event, this)"><span class="nav-item-label">GitHub</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle GitHub links" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
+            <div class="nav-item nav-item-parent collapsed" data-nav-area="github" data-nav-sub="github" data-icon="GH" onclick="toggleNavSub(event, this)"><span class="nav-item-label">GitHub</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle GitHub links" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
             <div class="nav-sub">
               <a class="nav-item" href="https://github.com/classical91" target="_blank" rel="noopener" data-icon="HM"><span class="nav-item-label">Home</span></a>
               <a class="nav-item" href="https://github.com/pulls/inbox" target="_blank" rel="noopener" data-icon="PI"><span class="nav-item-label">Pull Requests</span></a>
@@ -189,7 +189,7 @@
             </div>
           </div>
           <div class="nav-group">
-            <div class="nav-item nav-item-parent" data-nav-area="huggingface" data-nav-sub="huggingface" data-icon="HF" onclick="toggleNavSub(event, this)"><span class="nav-item-label">Hugging Face</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Hugging Face links" aria-expanded="true" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
+            <div class="nav-item nav-item-parent collapsed" data-nav-area="huggingface" data-nav-sub="huggingface" data-icon="HF" onclick="toggleNavSub(event, this)"><span class="nav-item-label">Hugging Face</span><span class="nav-sub-chevron" role="button" tabindex="0" aria-label="Toggle Hugging Face links" aria-expanded="false" onclick="toggleNavSub(event, this)" onkeydown="toggleNavSub(event, this)">&#9662;</span></div>
             <div class="nav-sub">
               <a class="nav-item" href="https://huggingface.co/models" target="_blank" rel="noopener" data-icon="MO"><span class="nav-item-label">Models</span></a>
               <a class="nav-item" href="https://huggingface.co/datasets" target="_blank" rel="noopener" data-icon="DS"><span class="nav-item-label">Datasets</span></a>
@@ -252,7 +252,7 @@
   </div>
 </div>
 
-<script src="app-shared.js?v=folder-delete-20261117"></script>
+<script src="app-shared.js?v=nav-closed-20261224"></script>
 <script src="project-rooms.js"></script>
 <script>
 switchView('projects', document.querySelector('.nav-item.active'));

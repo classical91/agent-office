@@ -989,11 +989,18 @@
   .nav-sub-chevron:hover { background: var(--nav-panel-hover); color: var(--nav-panel-ink); }
   .nav-item-parent:hover .nav-sub-chevron { color: var(--nav-panel-ink); }
   .nav-item-parent.collapsed .nav-sub-chevron { transform: rotate(-90deg); }
+  /* Closed in the markup, so nothing flashes open before the script runs.
+     Hidden as well as clipped, so Tab skips links nobody can see. */
+  .nav-item-parent.collapsed + .nav-sub { visibility: hidden; }
+  /* A closed dropdown holding the current page. */
+  .nav-item-parent.collapsed:has(+ .nav-sub .nav-item.active) { color: var(--nav-panel-ink); font-weight: 650; }
+  .nav-item-parent.collapsed:has(+ .nav-sub .nav-item.active)::before { color: var(--text-on-accent); background: var(--accent); }
 
   /* Children hang off a hairline rather than off indentation alone, so the
      nesting survives the icon column. */
   .nav-sub {
     overflow: hidden;
+    max-height: 0;
     transition: max-height var(--duration) ease;
     margin-left: 23px;
     padding-left: 12px;
