@@ -36,3 +36,16 @@
 }
 
 .tp .tp-name { color:var(--text-strong); font-size:16px; font-weight:600 }
+
+#tp-sub { display:flex; flex-wrap:wrap; gap:6px; margin-top:-10px }
+#tp-sub[hidden] { display:none }
+#tp-sub a { color:var(--text-quiet); font-size:13px; padding:9px 14px; border-radius:8px; border:1px solid var(--border) }
+#tp-sub a[aria-current], #tp-sub a:hover { background:var(--surface-active); color:var(--tp-ink); border-color:var(--tp-ink); text-decoration:none }
+.tp-copy-action { margin-top:10px }
+.tp-copy small { display:block; color:var(--tp-ink); margin-bottom:5px }
+.tp-copy textarea { display:block; width:100%; height:140px; margin-top:10px }
+.tp-tag { max-width:190px; overflow-wrap:anywhere }
+@container (max-width:720px) {
+  #tp-sub a { flex:auto; text-align:center; min-height:42px }
+  .tp-copy textarea { grid-column:1/-1 }
+}

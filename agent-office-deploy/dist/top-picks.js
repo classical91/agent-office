@@ -58,6 +58,7 @@
     ['Lights out','Home','Run a Home scene when you plug in your phone at night.']
   ].map(([name,tag,info,slug])=>[name,tag,info,slug?'https://matthewcassinelli.com/shortcuts/'+slug+'/':'']);
   const lists = {
+    ...window.officePicks?.lists,
     obsidian:['Obsidian','Top 10 Obsidian plugins','Ranked by mentions counted by the Reddit author. Ties follow the order in the original post.','Reddit discussion','https://www.reddit.com/r/ObsidianMD/comments/1im4cfn/musthave_plugins/',plugins],
     widgets:['iOS widgets','Top 20 iOS widgets','Everyday widgets inspired by iPhone users’ Home Screens. Ranked by editorial judgment, not device usage statistics.','Community setups','https://www.reddit.com/r/iphone/comments/1s7zoto/',widgets],
     shortcuts:['iOS Shortcuts','Top 20 iOS Shortcuts','Everyday shortcuts and automations inspired by community favourites. The order is editorial.','Community favourites','https://www.reddit.com/r/shortcuts/comments/1pugw9b/',shortcuts],
@@ -88,24 +89,75 @@
     }
     return;
   }
+  const {templates}=window.officePicks;
   const storage='ao.top-picks.v1';
   let saved=[];
   try {
-    const allowed=['github.com','community.obsidian.md','apps.apple.com','support.apple.com','matthewcassinelli.com','huggingface.co'];
+    const allowed=['github.com','community.obsidian.md','apps.apple.com','support.apple.com','matthewcassinelli.com','huggingface.co','apps.microsoft.com','t.me'];
     saved=JSON.parse(localStorage.getItem(storage)||'[]').filter(row=>{
       if (!Array.isArray(row) || row.length!==4 || !row.every(x=>typeof x==='string')) return false;
+      if (Object.values(window.officePicks.lists).some(list=>list[5].some(r=>r[0]===row[0] && r[3]===row[3]))) return true;
       if (!row[3]) return [...widgets,...shortcuts].some(item=>!item[3] && item[0]===row[0]);
-      const u=new URL(row[3]);
+      let u; try { u=new URL(row[3]); } catch { return false; }
       return u.protocol==='https:' && allowed.includes(u.hostname);
     });
   } catch {}
   let kind, rows=[], stamp='', seq=0, volatile=false;
+  const groups = [
+    ['Plugins',['obsidian','claude','codex']],
+    ['iPhone',['widgets','shortcuts']],
+    ['Apps',['ios','windows']],
+    ['Automations',['iphone-automations','chatgpt-automations','claude-automations','openclaw-cron']],
+    ['Bots',['telegram','crypto']],
+    ['Developer feeds',['models','spaces','github']],
+    ['Saved',['saved']]
+  ];
   const tabs={};
-  for (const [id,[label]] of Object.entries(lists)) {
+  const aliases={automations:'iphone-automations',bots:'telegram',apps:'ios',plugins:'obsidian'};
+  for (const [label,ids] of groups) {
     const tab=make('a',label);
-    tab.href='#'+id;
+    tab.href='#'+ids[0];
     $('tabs').append(tab);
-    tabs[id]=tab;
+    tabs[ids[0]]=tab;
+  }
+  function navigation() {
+    $('sub').replaceChildren();
+    for (const [,ids] of groups) {
+      const active=ids.includes(kind);
+      const tab=tabs[ids[0]];
+      if (!active) { tab.removeAttribute('aria-current'); continue; }
+      tab.setAttribute('aria-current','true');
+      $('sub').hidden=ids.length===1;
+      if(ids.length===1) continue;
+      for(const id of ids) {
+        const a=make('a',lists[id][0]);
+        a.href='#'+id;
+        if(id===kind) a.setAttribute('aria-current','page');
+        $('sub').append(a);
+      }
+    }
+  }
+  function copyTemplate(parent,template) {
+    const button=make('button','Copy template','ao-btn ao-btn--sm tp-copy-action');
+    button.type='button';
+    button.onclick=async()=>{
+      try {
+        await navigator.clipboard.writeText(template.text);
+        button.textContent='Copied ✓';
+        setTimeout(()=>{button.textContent='Copy template';},2000);
+      } catch {
+        let area=parent.querySelector('textarea');
+        if(!area) {
+          area=make('textarea','','ao-input');
+          area.readOnly=true;
+          area.setAttribute('aria-label','Template to copy');
+          area.value=template.text;
+          parent.append(area);
+        }
+        area.select();
+      }
+    };
+    parent.append(button);
   }
   function render() {
     const term=$('filter').value.trim().toLowerCase();
@@ -115,12 +167,15 @@
     let count=0;
     rows.forEach((item,index)=>{
       const [name,tag,info,url]=item;
-      if (!item.slice(0,3).join(' ').toLowerCase().includes(term)) return;
+      const template=!url && templates.get(name);
+      if (![...item.slice(0,3),template?.label || ''].join(' ').toLowerCase().includes(term)) return;
       count++;
       const row=make('article','','tp-row');
       const copy=make('div','','tp-copy');
+      if (template && kind==='saved') copy.append(make('small',template.label));
       copy.append(link(name,url));
       if (info) copy.append(make('p',info));
+      if(template) copyTemplate(copy,template);
       const matches=r=>url ? r[3]===url : !r[3] && r[0]===name;
       const active=saved.some(matches);
       const save=make('button',active?'Saved ✓':'Save','ao-btn ao-btn--sm');
@@ -132,7 +187,7 @@
         try {localStorage.setItem(storage,JSON.stringify(saved));volatile=false;} catch {volatile=true;}
         if(kind==='saved') rows=saved;
         render();
-        const buttons=root.querySelectorAll('button');
+        const buttons=root.querySelectorAll('.tp-row > button');
         (buttons[Math.min(countAtClick,buttons.length-1)]||$('filter')).focus({preventScroll:true});
       };
       const countAtClick=count-1;
@@ -141,16 +196,13 @@
     });
     if (!count) root.append(make('p',rows.length?'No matches. Try a different filter.':kind==='saved'?'Use Save beside a pick to keep it here.':'This list is unavailable. Open the source above or try again later.'));
     $('status').textContent=[count+' of '+rows.length,stamp].filter(Boolean).join(' · ');
-    $('note').textContent=volatile?'Browser storage unavailable. Changes will not survive a reload.':kind==='widgets'?'Search the widget gallery for the app name. Available widgets depend on installed apps, iOS version and region.':kind==='shortcuts'?'Unlinked entries are ideas to build in Shortcuts. Linked examples may require additional apps or membership. Review permissions before adding them.':'';
+    $('note').textContent=volatile?'Browser storage unavailable. Changes will not survive a reload.':kind==='crypto'?'Check Canadian availability with the provider and exchange. Automated trading can lose money. Never share seed phrases or enable withdrawals for a trading bot.':kind.endsWith('-automations') || kind==='openclaw-cron'?'These are suggested workflows. Saving or copying does not schedule a job.':kind==='widgets'?'Search the widget gallery for the app name. Available widgets depend on installed apps, iOS version and region.':kind==='shortcuts'?'Unlinked entries are ideas to build in Shortcuts. Linked examples may require additional apps or membership. Review permissions before adding them.':'';
   }
   async function show() {
     const requested=location.hash.slice(1);
-    kind=Object.hasOwn(lists,requested)?requested:'obsidian';
+    kind=Object.hasOwn(lists,requested)?requested:Object.hasOwn(aliases,requested)?aliases[requested]:'obsidian';
     const token=++seq;
-    for(const id of Object.keys(tabs)) {
-      if(id===kind) tabs[id].setAttribute('aria-current','page');
-      else tabs[id].removeAttribute('aria-current');
-    }
+    navigation();
     const [,title,about,label,href,items]=lists[kind];
     $('title').textContent=title;
     $('about').textContent=about;

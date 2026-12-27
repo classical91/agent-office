@@ -32,7 +32,7 @@
 })();
 </script>
 
-<link rel="stylesheet" href="top-picks.css?v=2"/>
+<link rel="stylesheet" href="top-picks.css?v=3"/>
 </head>
 <body>
 
@@ -234,6 +234,7 @@
     <a href="/research-radar.html" class="ao-btn">Research Radar ↗</a>
   </header>
   <nav id="tp-tabs" aria-label="Collections"></nav>
+  <nav id="tp-sub" aria-label="Lists in this collection"></nav>
   <section class="ao-card tp-board" aria-labelledby="tp-title">
     <div class="tp-heading">
       <div><h2 id="tp-title"></h2><p id="tp-about"></p></div>
@@ -267,6 +268,7 @@
 document.addEventListener('DOMContentLoaded', () => switchView('top-picks', document.querySelector('.nav-item.active')));
 </script>
 
-<script src="top-picks.js?v=2" defer></script>
+<script src="top-picks-catalog.js?v=1" defer></script>
+<script src="top-picks.js?v=3" defer></script>
 </body>
 </html>
