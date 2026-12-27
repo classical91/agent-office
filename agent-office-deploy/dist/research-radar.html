@@ -32,6 +32,7 @@
 })();
 </script>
 <link rel="stylesheet" href="research-radar.css?v=1"/>
+<link rel="stylesheet" href="top-picks.css?v=1"/>
 </head>
 <body>
 
@@ -207,6 +208,7 @@
           <a class="nav-item" href="/tools.html" data-nav-area="intelligence" data-icon="TC"><span class="nav-item-label">Tools &amp; Commands</span></a>
           <a class="nav-item" href="/platform-watch.html" data-nav-area="intelligence" data-icon="PW"><span class="nav-item-label">Platform Watch</span></a>
           <a class="nav-item" href="/research-radar.html" data-nav-area="intelligence" data-icon="RR"><span class="nav-item-label">Research Radar</span></a>
+          <a class="nav-item" href="/top-picks.html" data-nav-area="intelligence" data-icon="TP"><span class="nav-item-label">Top Picks</span></a>
         </div>
       </div>
 
@@ -229,7 +231,7 @@
 <main class="ao-page ao-page--wide rr">
   <header class="rr-head">
     <div><p class="ao-section-label">Tools &amp; insights</p><h1 class="ao-page-title">Research Radar</h1></div>
-    <div class="rr-links"><a href="#rr-workspace">Saved &amp; recent ↓</a><a href="/platform-watch.html">Platform Watch</a><a href="https://main-page-production-9927.up.railway.app/media-trends.html#platformNews" target="_blank" rel="noopener noreferrer">Platform News ↗</a></div>
+    <div class="rr-links"><a href="/top-picks.html">Top Picks →</a><a href="#rr-workspace">Saved &amp; recent ↓</a><a href="/platform-watch.html">Platform Watch</a><a href="https://main-page-production-9927.up.railway.app/media-trends.html#platformNews" target="_blank" rel="noopener noreferrer">Platform News ↗</a></div>
   </header>
   <section class="ao-card rr-search" aria-label="Search workspace">
     <svg class="rr-signal" viewBox="-110 -110 220 220" aria-hidden="true" fill="none" stroke="currentColor">
@@ -248,6 +250,10 @@
     </form>
     <div class="rr-foot"><span id="rr-status" role="status"></span><button type="button" id="rr-pack" class="rr-plain">Select Web + YouTube + X</button></div>
     <div id="rr-preview" aria-label="Individual search links"></div>
+  </section>
+  <section class="ao-card tp" aria-labelledby="widget-heading">
+    <div class="rr-head"><h2 id="widget-heading">Top iOS widgets</h2><a href="/top-picks.html#widgets">View all widgets →</a></div>
+    <div id="tp-featured"></div>
   </section>
   <div class="rr-layout">
     <section class="ao-card rr-library">
@@ -294,5 +300,6 @@
 document.addEventListener('DOMContentLoaded', () => switchView('research-radar', document.querySelector('.nav-item.active')));
 </script>
 
+<script src="top-picks.js?v=1" defer></script>
 </body>
 </html>

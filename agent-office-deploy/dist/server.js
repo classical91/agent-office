@@ -27,6 +27,7 @@ const sharebotNewsroom = require('./sharebot-newsroom.js');
 const happyHour = require('./happy-hour.js');
 const workflowDashboard = require('./workflow-dashboard.js');
 const { isServableStaticPath } = require('./static-files.js');
+const topPicks = require('./top-picks-feed.js').createRankings();
 const intelRadarWatch = require('./intel-radar-watch.js').createWatchlist();
 const releaseFeed = require('./intel-radar-watch.js').createReleaseFeed();
 
@@ -6986,6 +6987,14 @@ const server = http.createServer(async (req, res) => {
         gated,
       });
       return;
+    }
+
+    if (pathname === '/api/top-picks') {
+      if (!requireDropsAuth(res, req)) return;
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'Use GET.' }, { Allow: 'GET' });
+      const result = await topPicks(parsedUrl.searchParams.get('list'));
+      if (!result) return sendJson(res, 400, { error: 'Unknown list' });
+      return sendJson(res, 200, result, { 'Cache-Control': 'private, no-store' });
     }
 
     if (pathname === '/api/watch') {

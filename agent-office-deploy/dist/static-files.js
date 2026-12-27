@@ -40,6 +40,7 @@ const SERVER_ONLY_MODULES = new Set([
   'countdowns.js',
   'execution-receipts.js',
   'intel-radar-watch.js',
+  'top-picks-feed.js',
   'mission-schedules.js',
   'news-batch-integration.js',
   'planning-week.js',

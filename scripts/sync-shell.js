@@ -34,6 +34,7 @@ const PAGES = [
   'ai-landscape.html',
   'platform-watch.html',
   'research-radar.html',
+  'top-picks.html',
   'settings.html',
   'dev.html',
   'tools.html',
