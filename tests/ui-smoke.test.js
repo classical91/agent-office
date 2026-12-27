@@ -1269,3 +1269,32 @@ test('a folder can be emptied or deleted from inside it', async t => {
   assert.ok(!sent[1].body.ids.some(id => ['drop-1', 'drop-2', 'drop-4'].includes(id)), 'a note from another folder was sent');
   assert.deepEqual(problems, []);
 });
+
+test('Research Radar saves a source set and keeps search history separate', async t => {
+  if (skipReason) return t.skip(skipReason);
+  const { page, problems } = await openPage(t);
+  await page.addInitScript(() => {
+    window.searchTabs = [];
+    window.open = url => { window.searchTabs.push(url); return null; };
+  });
+  await page.goto(server.origin + '/research-radar.html');
+  await page.locator('.rr-preset').filter({ hasText: 'iOS Shortcuts' }).click();
+  assert.equal(await page.locator('#rr-preview a').count(), 3);
+  const query = 'Shortcuts & widgets #iOS';
+  await page.fill('#rr-query', query);
+  await page.click('#rr-save');
+  await page.click('#rr-open');
+  const urls = await page.evaluate(() => window.searchTabs);
+  assert.equal(urls.length, 3);
+  assert.ok(urls.every(url => url.includes(encodeURIComponent(query))));
+  await page.reload();
+  await page.click('#rr-saved .rr-item');
+  assert.equal(await page.inputValue('#rr-query'), query);
+  assert.equal(await page.locator('#rr-sources [aria-pressed=true]').count(), 3);
+  await page.click('#rr-clear');
+  assert.equal(await page.locator('#rr-history .rr-item').count(), 0);
+  assert.equal(await page.locator('#rr-saved .rr-item').count(), 1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(await page.locator('.rr').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(problems, []);
+});

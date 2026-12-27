@@ -33,6 +33,7 @@ const PAGES = [
   'streaks.html',
   'ai-landscape.html',
   'platform-watch.html',
+  'research-radar.html',
   'settings.html',
   'dev.html',
   'tools.html',
