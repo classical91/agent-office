@@ -557,6 +557,33 @@ test('a repeating timer advances exactly once, a one-off stays expired', async t
   assert.deepEqual(again.results.map(r => r.reason).sort(), ['already-fired', 'not-due']);
 });
 
+test('a repeating timer with no webhook moves on without the page being open', async () => {
+  const landed = inHours(-10);
+  const editedAt = inHours(-72);
+  const outcome = await cycle([
+    timer({
+      id: 'daily', title: 'Dashboard CheckMarks', resetAt: landed, repeatDays: 1, webhookUrl: '',
+      rotation: ['Language', 'Testing'], rotationAnchor: landed, updatedAt: editedAt,
+    }),
+    timer({ id: 'once', title: 'One-off', resetAt: landed, repeatDays: 0, webhookUrl: '' }),
+    timer({ id: 'paused', title: 'Paused', resetAt: landed, repeatDays: 1, webhookUrl: '', status: 'paused' }),
+  ]);
+  assert.deepEqual(outcome.results.map(r => r.outcome), ['advanced', 'skipped', 'skipped']);
+
+  const [daily, once, paused] = outcome.timers;
+  assert.equal(Date.parse(daily.resetAt) > Date.now(), true, 'moved to the next occurrence');
+  assert.equal(daily.updatedAt, editedAt, 'and does not pass for an edit when devices merge');
+  assert.equal(once.resetAt, landed, 'a one-off stays expired');
+  assert.equal(paused.resetAt, landed);
+
+  // The list Main Hub's dashboard reads.
+  const active = resetTimers.selectShortcutTimers(outcome.timers, { state: 'active' });
+  assert.deepEqual(active.map(item => [item.title, item.rotation]), [['Dashboard CheckMarks', 'Testing']]);
+
+  const again = await cycle(outcome.timers);
+  assert.equal(again.changed, false, 'one step per occurrence');
+});
+
 test('calendar-month repeats keep the due day instead of drifting by 30 days', () => {
   const septemberFirst = new Date(2026, 8, 1, 9, 0, 0).toISOString();
   const afterSeptemberRent = new Date(2026, 8, 2, 12, 0, 0).getTime();
