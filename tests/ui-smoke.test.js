@@ -1278,7 +1278,7 @@ test('Research Radar saves a source set and keeps search history separate', asyn
     window.open = url => { window.searchTabs.push(url); return null; };
   });
   await page.goto(server.origin + '/research-radar.html');
-  await page.locator('.rr-preset').filter({ hasText: 'iOS Shortcuts' }).click();
+  await page.locator('.rr-preset').filter({ hasText: 'iPhone shortcuts personal automation' }).click();
   assert.equal(await page.locator('#rr-preview a').count(), 3);
   const query = 'Shortcuts & widgets #iOS';
   await page.fill('#rr-query', query);
