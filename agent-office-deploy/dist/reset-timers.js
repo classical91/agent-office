@@ -479,7 +479,14 @@ function planFor(timer, now, options) {
   if (timer.deleted) return { action: 'skip', reason: 'deleted' };
   if (timer.source === 'office') return { action: 'skip', reason: 'shared' };
   if (timer.status !== 'active') return { action: 'skip', reason: timer.status };
-  if (!timer.webhookUrl) return { action: 'skip', reason: 'no-webhook' };
+  // Nothing to send, but a repeat still has to move on. Left to the page, it
+  // stayed expired - and out of the Shortcuts list Main Hub's dashboard reads -
+  // until somebody next opened /resets.html signed in.
+  if (!timer.webhookUrl) {
+    return timer.targetMs <= now && occurrenceAfter(timer, now)
+      ? { action: 'advance', reason: 'no-webhook' }
+      : { action: 'skip', reason: 'no-webhook' };
+  }
   if (!Number.isFinite(timer.targetMs)) return { action: 'skip', reason: 'no-reset-time' };
   if (timer.targetMs > now) return { action: 'skip', reason: 'not-due' };
 
@@ -546,6 +553,17 @@ function firedPatch(timer, now, error) {
   return patch;
 }
 
+/**
+ * A repeating timer with no webhook, moved on to its next occurrence.
+ *
+ * The same change resets.js's rollForward() makes, and like it this leaves
+ * `updatedAt` alone: it follows from the clock and is not an edit, so it must
+ * not beat a real edit made on another device.
+ */
+function advancedPatch(timer, now) {
+  return { ...occurrenceAfter(timer, now), fired: false };
+}
+
 function failedPatch(timer, now, error) {
   const nowIso = new Date(now).toISOString();
   return {
@@ -594,6 +612,12 @@ async function processDueTimers(options = {}) {
 
     if (plan.action === 'skip') {
       results.push({ id: timer.id, outcome: 'skipped', reason: plan.reason });
+      continue;
+    }
+
+    if (plan.action === 'advance') {
+      updates.push({ id: timer.id, expectedResetAt: timer.resetAt, patch: advancedPatch(timer, now) });
+      results.push({ id: timer.id, outcome: 'advanced', reason: plan.reason });
       continue;
     }
 
