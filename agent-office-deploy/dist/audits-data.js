@@ -1007,5 +1007,439 @@ window.AUDITS = [
       "Local production-mode health check with DATABASE_URL unset and ALLOW_MEMORY_STORAGE absent returned HTTP 200 and reported memory storage.",
       "B.C. timezone change: https://news.gov.bc.ca/releases/2026AG0013-000209."
     ]
+  },
+  {
+    "id": "nightwave-ai-music-2026-12-31-site",
+    "project": "Nightwave AI Music",
+    "repository": "classical91/nightwave-ai-music",
+    "type": "Site and design audit",
+    "auditedAt": "2026-12-31",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The design review covered seven workspaces. The site audit also identified issues with access control, autosave, audio playback and job recovery.",
+    "overallStatus": "Design changes merged · site fixes proposed in #33",
+    "references": [
+      "https://github.com/classical91/nightwave-ai-music/pull/32",
+      "https://github.com/classical91/nightwave-ai-music/pull/33"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-12-26-trades",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Active Trades audit",
+    "auditedAt": "2026-12-26",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "Three phases covered execution levels, risk, evidence for trade direction and market indicators. The combined fixes landed in #625.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/623",
+      "https://github.com/classical91/market-dashboard/pull/625"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-12-21-replay",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Pattern Scanner validation",
+    "auditedAt": "2026-12-21",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review reproduced all 451 resolved scores. Live signals matched replay after the December 12 fixes. A scanning interruption caused missed and delayed signals.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/603",
+      "https://github.com/classical91/market-dashboard/pull/615"
+    ]
+  },
+  {
+    "id": "youtube-claw-2026-12-19-app",
+    "project": "YouTube Claw",
+    "repository": "classical91/youtube-claw",
+    "type": "Application audit",
+    "auditedAt": "2026-12-19",
+    "coverage": "app",
+    "note": "The audit confirmed 11 findings across sign-in, draft storage, uploads and CI. The initial fixes covered 10. A follow-up addressed upload visibility and backup restoration.",
+    "references": [
+      "https://github.com/classical91/youtube-claw/pull/64",
+      "https://github.com/classical91/youtube-claw/pull/80"
+    ]
+  },
+  {
+    "id": "archeology-2026-12-13-peoples",
+    "project": "Archeology",
+    "repository": "classical91/archeology",
+    "type": "Peoples & Figures navigation audit",
+    "auditedAt": "2026-12-13",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The random entry button now respects filters, avoids recent picks and distinguishes entries from site-wide random reads.",
+    "references": [
+      "https://github.com/classical91/archeology/pull/81"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-12-13-gann",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Gann Intelligence audit",
+    "auditedAt": "2026-12-13",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review reproduced four issues involving stale labels, cache growth, shared settings and inflated backtest counts.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/593"
+    ]
+  },
+  {
+    "id": "spirituality-2026-12-12-atlas",
+    "project": "Spirituality",
+    "repository": "classical91/spirituality",
+    "type": "Sacred Moral Atlas audit",
+    "auditedAt": "2026-12-12",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review covered source attribution, filters, tables, accessibility and CSV export. Follow-up work addressed navigation, duplicate entries and CSV safety.",
+    "references": [
+      "https://github.com/classical91/spirituality/pull/227",
+      "https://github.com/classical91/spirituality/pull/234",
+      "https://github.com/classical91/spirituality/pull/240"
+    ]
+  },
+  {
+    "id": "main-hub-2026-12-12-media",
+    "project": "Main Hub",
+    "repository": "classical91/main-hub",
+    "type": "Media & Trends page audit",
+    "auditedAt": "2026-12-12",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The follow-up review covered accessibility and page behavior. The fixes also added response headers across the site.",
+    "references": [
+      "https://github.com/classical91/main-hub/pull/338"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-12-12-scanner",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Pattern Scanner accuracy audit",
+    "auditedAt": "2026-12-12",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review identified duplicate breakout alerts and tied pivots. Follow-up tests compared results across tokens, trading costs and spot versus futures data.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/585",
+      "https://github.com/classical91/market-dashboard/pull/586",
+      "https://github.com/classical91/market-dashboard/pull/588"
+    ]
+  },
+  {
+    "id": "diet-plan-2026-12-11-app",
+    "project": "NutriMind",
+    "repository": "classical91/diet-plan",
+    "type": "Server, sync and planner audit",
+    "auditedAt": "2026-12-11",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review covered files served by the app, AI usage limits, database recovery and unsynced edits. Follow-ups addressed error handling, TLS and the medical disclaimer.",
+    "references": [
+      "https://github.com/classical91/diet-plan/pull/129",
+      "https://github.com/classical91/diet-plan/pull/130",
+      "https://github.com/classical91/diet-plan/pull/131"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-12-11-youtube",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "YouTube Intelligence integration audit",
+    "auditedAt": "2026-12-11",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review checked playback ordering across devices, library permissions and publication dates.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/577"
+    ]
+  },
+  {
+    "id": "agent-office-2026-12-06-production",
+    "project": "Agent Office",
+    "repository": "classical91/agent-office",
+    "type": "Production and security audit",
+    "auditedAt": "2026-12-06",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review covered database recovery, shutdown, health checks, HTTP headers, caching and calendar access. The linked changes address the findings in code.",
+    "references": [
+      "https://github.com/classical91/agent-office/pull/306",
+      "https://github.com/classical91/agent-office/pull/309",
+      "https://github.com/classical91/agent-office/pull/310"
+    ]
+  },
+  {
+    "id": "main-hub-2026-12-06-app",
+    "project": "Main Hub",
+    "repository": "classical91/main-hub",
+    "type": "Application and deployment audit",
+    "auditedAt": "2026-12-06",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review covered browser tests, cache clearing on lock and login redirects. The report also identified configuration checks for production.",
+    "overallStatus": "Production checks listed in #323",
+    "references": [
+      "https://github.com/classical91/main-hub/pull/323"
+    ]
+  },
+  {
+    "id": "archeology-2026-11-27-sources",
+    "project": "Archeology",
+    "repository": "classical91/archeology",
+    "type": "Sources, dates and map audit",
+    "auditedAt": "2026-11-27",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review checked references for 51 featured sites and five tentative locations. Four locations were resolved and Llactapata remained under review.",
+    "references": [
+      "https://github.com/classical91/archeology/pull/13"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-11-16-calendar",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Macro Calendar data audit",
+    "auditedAt": "2026-11-16",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review traced sample events appearing during feed failures and future events missing from the schedule.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/405"
+    ]
+  },
+  {
+    "id": "flashcards-2026-11-09-daily",
+    "project": "Flashcards",
+    "repository": "classical91/flashcards",
+    "type": "Card of the Day audit",
+    "auditedAt": "2026-11-09",
+    "coverage": "scoped",
+    "note": "The review identified inconsistent daily card selection. The follow-up covered library changes, asynchronous updates and local storage reads.",
+    "references": [
+      "https://github.com/classical91/flashcards/pull/109"
+    ]
+  },
+  {
+    "id": "spirituality-2026-11-09-codex",
+    "project": "Spirituality",
+    "repository": "classical91/spirituality",
+    "type": "Demonology Atlas and Codex audit",
+    "auditedAt": "2026-11-09",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review checked article classifications, sources and gaps in the index. The expansion added Codex cards for all 72 Goetic spirits.",
+    "references": [
+      "https://github.com/classical91/spirituality/pull/228"
+    ]
+  },
+  {
+    "id": "spirituality-2026-10-23-site",
+    "project": "Spirituality",
+    "repository": "classical91/spirituality",
+    "type": "Whole-site audit",
+    "auditedAt": "2026-10-23",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review tested 480 URLs at desktop and mobile widths, checked portal accessibility and examined storage, response headers and bundles.",
+    "references": [
+      "https://github.com/classical91/spirituality/pull/219",
+      "https://github.com/classical91/spirituality/pull/218"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-10-14-handoff",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "FarmClaw integration audit",
+    "auditedAt": "2026-10-14",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The dashboard review found that damaged stores could appear empty and that writes needed stronger durability guarantees.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/342"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-10-06-reporter",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Reporter workflow audit",
+    "auditedAt": "2026-10-06",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The first phase checked retries and status changes in the Reporter news log before integration with FarmBot.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/330"
+    ]
+  },
+  {
+    "id": "farm-bot-2026-09-26-settings",
+    "project": "FarmBot",
+    "repository": "classical91/farm-bot",
+    "type": "Settings page audit",
+    "auditedAt": "2026-09-26",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review checked every Settings control and found four issues, including saves that appeared successful after a failure.",
+    "references": [
+      "https://github.com/classical91/farm-bot/pull/127"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-09-24-oi",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Open interest accuracy audit",
+    "auditedAt": "2026-09-24",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review checked market coverage, contract rolls and whether consecutive observations could be compared.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/318"
+    ]
+  },
+  {
+    "id": "farm-bot-2026-09-23-queue",
+    "project": "FarmBot",
+    "repository": "classical91/farm-bot",
+    "type": "Queue bulk actions audit",
+    "auditedAt": "2026-09-23",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review found that the active filter affected bulk actions and their counts. The fixes also made actions wait for server results.",
+    "references": [
+      "https://github.com/classical91/farm-bot/pull/113"
+    ]
+  },
+  {
+    "id": "spirituality-2026-09-10-site",
+    "project": "Spirituality",
+    "repository": "classical91/spirituality",
+    "type": "Application audit",
+    "auditedAt": "2026-09-10",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review covered navigation, dependencies, caching, CI, search and portal loading. A later change reduced the Wisdom Atlas bundle.",
+    "references": [
+      "https://github.com/classical91/spirituality/pull/205",
+      "https://github.com/classical91/spirituality/pull/206",
+      "https://github.com/classical91/spirituality/pull/208",
+      "https://github.com/classical91/spirituality/pull/211"
+    ]
+  },
+  {
+    "id": "flashcards-2026-08-31-sync",
+    "project": "Flashcards",
+    "repository": "classical91/flashcards",
+    "type": "Sync and study workflow audit",
+    "auditedAt": "2026-08-31",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review covered conflicting edits, backups, deck shuffling, card search and spaced repetition.",
+    "references": [
+      "https://github.com/classical91/flashcards/pull/60"
+    ]
+  },
+  {
+    "id": "market-dashboard-2026-08-25-ledger",
+    "project": "Market Dashboard",
+    "repository": "classical91/market-dashboard",
+    "type": "Broadcast ledger audit",
+    "auditedAt": "2026-08-25",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review compared the broadcast and news ledger with its documented behavior and identified gaps in delivery tracking.",
+    "references": [
+      "https://github.com/classical91/market-dashboard/pull/228"
+    ]
+  },
+  {
+    "id": "farm-bot-2026-06-21-security",
+    "project": "FarmBot",
+    "repository": "classical91/farm-bot",
+    "type": "Security audit",
+    "auditedAt": "2026-06-21",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review covered queue access and credential handling. Follow-up work added type checking and CI and improved clipboard handling.",
+    "references": [
+      "https://github.com/classical91/farm-bot/pull/12",
+      "https://github.com/classical91/farm-bot/pull/13"
+    ]
+  },
+  {
+    "id": "workout-tracker-2026-06-15-app",
+    "project": "Workout Tracker",
+    "repository": "classical91/workout-tracker",
+    "type": "Application audit",
+    "auditedAt": "2026-06-15",
+    "dateBasis": "documentedBy",
+    "coverage": "app",
+    "note": "The review ran lint and a production build. It identified repeated timer setup and duplicate workout completion logs.",
+    "references": [
+      "https://github.com/classical91/workout-tracker/pull/30"
+    ]
+  },
+  {
+    "id": "diet-plan-2026-06-10-nutrition",
+    "project": "NutriMind",
+    "repository": "classical91/diet-plan",
+    "type": "Nutrition data audit",
+    "auditedAt": "2026-06-10",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review found conflicting nutrient values and inconsistent units and spelling across the site.",
+    "references": [
+      "https://github.com/classical91/diet-plan/pull/55"
+    ]
+  },
+  {
+    "id": "workout-tracker-2026-05-24-build",
+    "project": "Workout Tracker",
+    "repository": "classical91/workout-tracker",
+    "type": "Build and deployment review",
+    "auditedAt": "2026-05-24",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review covered the main React component, build scripts and the Docker and Railway deployment paths.",
+    "references": [
+      "https://github.com/classical91/workout-tracker/pull/1",
+      "https://github.com/classical91/workout-tracker/pull/5"
+    ]
+  },
+  {
+    "id": "natal-affirmations-2026-05-21-copy",
+    "project": "Natal Affirmations",
+    "repository": "classical91/natal-affirmations",
+    "type": "Affirmation wording audit",
+    "auditedAt": "2026-05-21",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The editorial review changed future-tense affirmations to present tense. Its scope was limited to wording.",
+    "references": [
+      "https://github.com/classical91/natal-affirmations/commit/a3eacfd79e02e3bcc5fc113909f7a9d3bf148863"
+    ]
+  },
+  {
+    "id": "youtube-claw-2026-05-19-deploy",
+    "project": "YouTube Claw",
+    "repository": "classical91/youtube-claw",
+    "type": "Deployment and runtime audit",
+    "auditedAt": "2026-05-19",
+    "dateBasis": "documentedBy",
+    "coverage": "scoped",
+    "note": "The review identified a missing database migration, incorrect video paths and media responses that loaded entire videos into memory.",
+    "references": [
+      "https://github.com/classical91/youtube-claw/pull/23"
+    ]
   }
 ];

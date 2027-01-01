@@ -1188,6 +1188,13 @@ redirects its old URLs here, so a bookmark still lands.
   records there and keep the older entries; the page sorts newest first.
   `/audits.html?project=<name>` opens the log filtered to that project (an
   unknown name is ignored); Main Hub's System Logs links here that way.
+  The Railway coverage panel matches records by project and explicit aliases.
+  Update the inventory and its date in `audits.html` when Railway projects change.
+  Set `coverage` to `app` for a site or repository review, or `scoped` for a
+  feature or content review. Keep projects without evidence out of the log.
+  If only a dated fix or pull request establishes when a review had happened,
+  set `dateBasis` to `documentedBy`, use that date and link the evidence in
+  `references`. Omit `findings` when no severity breakdown was published.
 
 ### Audit summary for Main Hub
 

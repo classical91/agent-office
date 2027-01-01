@@ -175,6 +175,29 @@
 
 /* ── Audit Log ─────────────────────────────────────────────── */
 
+#view-audits .railway-coverage {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+#view-audits .railway-coverage summary { cursor: pointer; font-weight: 650; color: var(--text-strong); font-size: var(--fs-base); }
+#view-audits #coverageCount { color: var(--text-quiet); margin-left: var(--space-2); font-weight: 500; }
+#view-audits .railway-coverage p { margin-top: var(--space-3); }
+#view-audits #coverageGroups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+#view-audits #coverageGroups h2 { font-size: var(--fs-sm); color: var(--text-strong); }
+#view-audits #coverageGroups ul { padding: 0; list-style: none; }
+#view-audits #coverageGroups li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+#view-audits #coverageGroups a { color: var(--text); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+#view-audits #coverageGroups a:hover { color: var(--accent); }
+#view-audits #coverageGroups small { display: block; margin-top: 2px; font-size: var(--fs-xs); }
+@media (max-width: 700px) {
+  #view-audits #coverageGroups { grid-template-columns: 1fr; }
+  #view-audits #coverageCount { display: block; margin: 3px 0 0; font-size: var(--fs-sm); }
+}
 #view-audits .audit-toolbar {
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 190px 150px;
@@ -219,7 +242,7 @@
 #view-audits .audit-row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 #view-audits .project { min-width: 0; }
 #view-audits .project-name { display: block; color: var(--text-strong); font-size: var(--fs-lg); font-weight: 650; }
-#view-audits .project-note { display: block; overflow: hidden; margin-top: 5px; color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
+#view-audits .project-note { display: block; overflow-wrap: anywhere; margin-top: 5px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
 #view-audits .audit-type { color: var(--text-quiet); font-size: var(--fs-md); }
 #view-audits .audit-status { display: block; margin-top: 6px; color: var(--accent); font-size: var(--fs-xs); line-height: 1.4; }
 #view-audits .timestamp { color: var(--text-dim); font: var(--fs-sm) / 1.45 var(--font-mono); }

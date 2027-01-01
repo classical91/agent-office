@@ -78,8 +78,20 @@ test('the real audits-data.js parses and summarizes', () => {
   // The latest is the newest record, and its counts are its own.
   const newest = records.slice().sort((a, b) => Date.parse(b.auditedAt) - Date.parse(a.auditedAt))[0];
   assert.equal(summary.latest.id, newest.id);
-  for (const level of ['critical', 'high', 'medium', 'low']) {
-    assert.equal(summary.latest.counts[level], newest.findings[level].length);
+  const documented = records.find(a => a.dateBasis === 'documentedBy');
+  const evidence = summarizeAudits([documented]);
+  assert.equal(evidence.latest.dateBasis, 'documentedBy');
+  assert.equal(evidence.recent[0].dateBasis, 'documentedBy');
+  for (const entry of summary.repositories) {
+    const record = records.find(a => a.id && a.id === entry.latest.id);
+    if (record?.findings) {
+      for (const level of ['critical', 'high', 'medium', 'low']) {
+        assert.equal(entry.latest.counts[level], record.findings[level].length);
+      }
+    } else {
+      assert.equal(entry.latest.findingsState, 'missing');
+      assert.equal(entry.latest.counts, null);
+    }
   }
 });
 
