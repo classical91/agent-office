@@ -118,6 +118,31 @@ test('audit handoff exports filtered full records, custom request, clipboard and
   assert.deepEqual(empty.audits, []);
 });
 
+test('Railway coverage links to evidence and keeps unaudited projects out of the log', async t => {
+  if (skipReason) return t.skip(skipReason);
+  const page = await openPage(t, '/audits.html');
+  await page.locator('.railway-coverage summary').click();
+  const coverage = page.locator('#coverageGroups');
+  assert.equal(await coverage.locator('li').count(), 20);
+  assert.match(await coverage.locator('section').nth(1).textContent(), /natal-affirmations/);
+  assert.match(await coverage.locator('section').last().textContent(), /idea-vault/);
+  assert.equal(await coverage.getByRole('link', { name: 'idea-vault' }).count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  if (process.env.AUDIT_SHOT_DIR) {
+    await page.setViewportSize({ width: 1350, height: 930 });
+    await page.screenshot({ path: path.join(process.env.AUDIT_SHOT_DIR, 'coverage.png') });
+  }
+  await coverage.getByRole('link', { name: 'main-page' }).click();
+  await page.waitForURL('**/audits.html?project=main-page');
+  await page.locator('.audit-row').first().waitFor();
+  const names = await page.locator('.audit-row .project-name').allTextContents();
+  assert.deepEqual([...new Set(names)].sort(), ["Jason's Hub — Media & Trends", 'Main Hub']);
+  const first = page.locator('.audit-row').first();
+  assert.match(await first.innerText(), /Documented by/);
+  await first.locator('summary').click();
+  assert.equal(await first.locator('a').first().getAttribute('href'), 'https://github.com/classical91/main-hub/pull/338');
+});
+
 test('audit search and filters hide behind a toggle on mobile', async t => {
   if (skipReason) return t.skip(skipReason);
   const page = await openPage(t, '/audits.html');
