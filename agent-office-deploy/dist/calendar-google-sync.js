@@ -58,28 +58,33 @@ function createGoogleSync(options) {
     items: new Map(),
     lastSyncedAt: null,
   };
+  // The sync under way, if any, and the edits made here while it runs.
+  let running = null;
+  let localWrites = null;
+  // Bumped by reset(), so a sync begun for the previous account is discarded.
+  let generation = 0;
 
   // A cancelled event, or one stripped of its times, is a deletion as far as
   // the cache is concerned - incremental responses report removals that way.
-  function applyPage(items) {
+  function applyPage(target, items) {
     (Array.isArray(items) ? items : []).forEach(event => {
       if (!event || !event.id) return;
       if (event.status === 'cancelled' || !event.start || !event.end) {
-        state.items.delete(event.id);
+        target.delete(event.id);
         return;
       }
-      state.items.set(event.id, event);
+      target.set(event.id, event);
     });
   }
 
-  async function fetchPages(baseParams) {
+  async function fetchPages(baseParams, target) {
     let pageToken = '';
     let syncToken = null;
     for (let page = 0; page < PAGE_LIMIT; page += 1) {
       const params = new URLSearchParams(baseParams);
       if (pageToken) params.set('pageToken', pageToken);
       const data = await request(`${EVENTS_PATH}?${params}`);
-      applyPage(data && data.items);
+      applyPage(target, data && data.items);
       if (data && data.nextSyncToken) syncToken = data.nextSyncToken;
       if (!data || !data.nextPageToken) break;
       pageToken = data.nextPageToken;
@@ -97,7 +102,45 @@ function createGoogleSync(options) {
       });
   }
 
+  // Callers that arrive together share one sync. The calendar page, the
+  // countdowns and the relay's sweep all ask at once, and two syncs over one
+  // cache used to hand back whatever the other had loaded so far.
   async function list(listOptions = {}) {
+    // A forced sync wants everything afresh, so it does not settle for an
+    // incremental one already running.
+    while (running && listOptions.force && !running.full) await running.promise.catch(() => undefined);
+    if (!running) {
+      const current = { full: Boolean(listOptions.force), promise: null };
+      localWrites = new Map();
+      current.promise = sync(listOptions).finally(() => {
+        if (running === current) {
+          running = null;
+          localWrites = null;
+        }
+      });
+      running = current;
+    }
+    return running.promise;
+  }
+
+  // Swaps in what was fetched, with any local edit made meanwhile on top. The
+  // cache changes only here, once every page is in, so a sync that fails half
+  // way leaves the last good events and their token in place.
+  function commit(startedIn, items, token, windowKey) {
+    if (startedIn !== generation) return Array.from(items.values());
+    (localWrites || new Map()).forEach((event, id) => {
+      if (event) items.set(id, event);
+      else items.delete(id);
+    });
+    state.items = items;
+    state.token = token;
+    state.windowKey = windowKey;
+    state.lastSyncedAt = new Date(now()).toISOString();
+    return snapshot();
+  }
+
+  async function sync(listOptions) {
+    const startedIn = generation;
     const window = syncWindow(now());
     const canReuseToken = Boolean(state.token)
       && state.windowKey === window.key
@@ -105,47 +148,45 @@ function createGoogleSync(options) {
 
     if (canReuseToken) {
       try {
+        const items = new Map(state.items);
+        const previousToken = state.token;
         // A sync-token request may not carry timeMin/timeMax/orderBy - Google
         // rejects it. The window is already baked into the token.
         const token = await fetchPages({
           singleEvents: 'true',
           maxResults: MAX_RESULTS,
-          syncToken: state.token,
-        });
+          syncToken: previousToken,
+        }, items);
         // No new token on an incremental page means "keep using the one you
         // have", not "you no longer have one".
-        if (token) state.token = token;
-        state.lastSyncedAt = new Date(now()).toISOString();
-        return snapshot();
+        return commit(startedIn, items, token || previousToken, window.key);
       } catch (error) {
+        // An expired token falls through to the full sync below, which
+        // replaces both the token and the events it described.
         if (!isSyncTokenExpired(error)) throw error;
-        // Google forgot the token, so the cache it described is no longer
-        // trustworthy either. Both are dealt with by falling through to the
-        // full sync below, which clears the cache and replaces the token -
-        // clearing them here as well would be dead code.
       }
     }
 
-    state.items.clear();
+    const items = new Map();
     const token = await fetchPages({
       singleEvents: 'true',
       orderBy: 'startTime',
       maxResults: MAX_RESULTS,
       timeMin: window.timeMin,
       timeMax: window.timeMax,
-    });
+    }, items);
     // A full sync that yielded no token is a degraded mode, not an error: the
     // next call simply syncs fully again.
-    state.token = token || null;
-    state.windowKey = window.key;
-    state.lastSyncedAt = new Date(now()).toISOString();
-    return snapshot();
+    return commit(startedIn, items, token || null, window.key);
   }
 
   function reset() {
+    generation += 1;
+    running = null;
+    localWrites = null;
     state.token = null;
     state.windowKey = '';
-    state.items.clear();
+    state.items = new Map();
     state.lastSyncedAt = null;
   }
 
@@ -154,11 +195,13 @@ function createGoogleSync(options) {
   function upsert(event) {
     if (!event || !event.id) return;
     state.items.set(event.id, event);
+    if (localWrites) localWrites.set(event.id, event);
   }
 
   function remove(eventId) {
     if (!eventId) return;
     state.items.delete(eventId);
+    if (localWrites) localWrites.set(eventId, null);
   }
 
   return {

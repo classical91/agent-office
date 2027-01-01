@@ -300,3 +300,32 @@ test('news intake and attempt-fenced result writes round-trip on PostgreSQL', { 
   assert.equal(receipt.execution.attempt, 1);
   assert.deepEqual(receipt.result, { attempt: 1 });
 });
+
+test('a goal abandoned after its last claim is failed on PostgreSQL, and a queued one is always claimable', { skip }, async t => {
+  const api = await startServer(t);
+  const { Client } = require('pg');
+  const db = new Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  t.after(() => db.end());
+
+  const { id } = await (await api.as('POST', '/api/orchestration/goals', { goal: 'A long one.', priority: 'urgent' })).json();
+  await api.relay('POST', '/api/orchestration/goals/claim');
+  const claimedAgo = minutes => db.query(
+    `UPDATE drops SET orchestration_attempts = 3, orchestration_claimed_at = NOW() - ($2::integer * INTERVAL '1 minute') WHERE id = $1`,
+    [id, minutes]
+  );
+  const read = async () => (await (await api.as('GET', '/api/orchestration/goals')).json())[0];
+  const claim = async () => (await (await api.relay('POST', '/api/orchestration/goals/claim')).json()).goal;
+
+  await claimedAgo(30);
+  assert.equal((await api.relay('POST', '/api/calendar/runs/due')).status, 200);
+  assert.equal((await read()).orchestration_status, 'running');
+  assert.equal(await claim(), null);
+
+  await claimedAgo(61);
+  assert.equal((await api.relay('POST', '/api/calendar/runs/due')).status, 200);
+  assert.equal((await read()).orchestration_status, 'failed');
+
+  await db.query(`UPDATE drops SET orchestration_status = 'queued' WHERE id = $1`, [id]);
+  assert.equal((await claim()).id, id);
+});

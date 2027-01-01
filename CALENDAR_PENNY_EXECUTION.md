@@ -10,7 +10,7 @@ Two systems, both complete, with nothing joining them.
 | --- | --- |
 | Goal creation | `POST /api/orchestration/goals` → a `drops` row with `agent='oss'`, `subject='Mission Control'`, `priority='urgent'`, `orchestration_status='queued'` |
 | Atomic claim | `POST /api/orchestration/goals/claim` (gateway token) → `storage.claimOrchestrationGoal()`; PostgreSQL uses `FOR UPDATE SKIP LOCKED`, the file store the same rule in one read/write |
-| Stale claim recovery | a `running` goal older than 20 minutes is re-claimable, capped at 3 attempts |
+| Stale claim recovery | a `running` goal older than 20 minutes is re-claimable, capped at 3 attempts; after the third, 60 minutes without a result marks it `failed` |
 | Desktop relay | `scripts/openclaw-heartbeat.js` — one 30 s loop that beats `/api/gateway/heartbeat`, claims one goal, runs `openclaw agent --agent oss --session-key <orchestration_session_key>`, and PATCHes the result back |
 | Approval gate | Penny's prompt requires `[BUILD_APPROVAL_REQUIRED]` for code/config/infra/deploy work → goal becomes `needs_approval` → `POST /api/orchestration/goals/:id/approve` (Jason's session) re-queues it with `orchestration_build_approved`, and the relay re-claims **the same session key** |
 | Result persistence | `PATCH /api/orchestration/goals/:id` (gateway token) writes `orchestration_result`/`orchestration_error`; the goal is a Drop, so the Outbox shows it |

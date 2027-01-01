@@ -203,6 +203,14 @@ function metaToGooglePrivate(meta) {
   return bag;
 }
 
+// The same bag for a PATCH, which Google merges key by key: a field with no
+// value is sent as null, the documented way to delete a property.
+function metaToGooglePatch(meta) {
+  const bag = {};
+  Object.keys(GOOGLE_KEYS).forEach(key => { bag[key] = null; });
+  return { ...bag, ...metaToGooglePrivate(meta) };
+}
+
 function metaFromGooglePrivate(bag) {
   if (!bag || typeof bag !== 'object') return {};
   const raw = {};
@@ -410,6 +418,7 @@ module.exports = {
   mergeMeta,
   isEmptyMeta,
   metaToGooglePrivate,
+  metaToGooglePatch,
   metaFromGooglePrivate,
   resolveMeta,
   isAgentOwned,

@@ -7,6 +7,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
@@ -158,4 +159,55 @@ test('Project Rooms only makes a link of an http(s) address', () => {
   assert.match(source, /function projectLink\(url, label\)/);
   assert.match(source, /if \(!\/\^https\?:\\\/\\\/\/i\.test\(url\)\) return escHTML\(url\);/);
   assert.doesNotMatch(source, /href="\$\{escAttr\(project\.(github_repo|railway_url)\)\}"/);
+});
+
+// -- Requests no browser sends -------------------------------------
+
+// Written to the socket as is: fetch() would tidy the address up first.
+function rawRequest(port, chunks) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', async () => {
+      for (const chunk of chunks) {
+        socket.write(chunk);
+        await new Promise(done => setTimeout(done, 50));
+      }
+    });
+    let received = '';
+    socket.setEncoding('utf8');
+    socket.on('data', data => { received += data; });
+    socket.on('close', () => resolve(received));
+    socket.on('error', reject);
+  });
+}
+
+test('a request address that is not a URL gets a 400 and leaves the server running', async () => {
+  const server = await startServer();
+  try {
+    const answer = await rawRequest(server.port, ['GET // HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n']);
+    assert.match(answer, /^HTTP\/1\.1 400 /);
+    assert.equal((await fetch(`${server.origin}/healthz`)).status, 200);
+
+    const badEscape = await rawRequest(server.port, ['GET /api/calendar/events/%E0%A4%A/execution HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n']);
+    assert.match(badEscape, /^HTTP\/1\.1 400 /);
+    assert.equal((await fetch(`${server.origin}/healthz`)).status, 200);
+  } finally {
+    stop(server);
+  }
+});
+
+test('a character split across two packets arrives whole', async () => {
+  const server = await startServer();
+  try {
+    const body = Buffer.from(JSON.stringify({ goal: 'Café 🎯 review', priority: 'normal' }), 'utf8');
+    const cut = body.indexOf(Buffer.from('🎯')) + 2;
+    const answer = await rawRequest(server.port, [
+      `POST /api/orchestration/goals HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`,
+      body.subarray(0, cut),
+      body.subarray(cut),
+    ]);
+    assert.match(answer, /^HTTP\/1\.1 201 /);
+    assert.match(answer, /Café 🎯 review/);
+  } finally {
+    stop(server);
+  }
 });

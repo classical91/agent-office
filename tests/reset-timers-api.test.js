@@ -202,9 +202,12 @@ test('a malformed reset timer payload is rejected, and the limits hold', async t
   assert.equal(tooMany.status, 400);
   assert.match((await tooMany.json()).error, /no more than 200/);
 
-  // The server's own 50KB body cap closes the connection long before a payload
-  // gets near the timer-store limit, so that one is checked where it lives.
-  await assert.rejects(putTimers(server, [timer({ notes: 'x'.repeat(260000) })]));
+  // A long list fits; one past the timer-store limit is told so.
+  const roomy = [timer({ id: 'roomy', notes: 'x'.repeat(200000) })];
+  assert.equal((await putTimers(server, roomy)).status, 200);
+  assert.equal((await getTimers(server))[0].notes.length, 200000);
+  assert.equal((await putTimers(server, [])).status, 200);
+  assert.equal((await putTimers(server, [timer({ notes: 'x'.repeat(260000) })])).status, 413);
   const oversized = resetTimers.validateStoredItems([{ id: 'big', notes: 'x'.repeat(260000) }]);
   assert.equal(oversized.ok, false);
   assert.equal(oversized.status, 413);

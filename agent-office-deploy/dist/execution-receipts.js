@@ -365,16 +365,18 @@ async function createPgReceiptStore(pool) {
 
   async function transaction(fn) {
     const client = await pool.connect();
+    // A connection that cannot roll back is closed, not returned to the pool.
+    let broken = null;
     try {
       await client.query('BEGIN');
       const result = await fn(client);
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
+      await client.query('ROLLBACK').catch(rollbackError => { broken = rollbackError; });
       throw error;
     } finally {
-      client.release();
+      client.release(broken);
     }
   }
   const logEvent = (client, id, from, to, reason, actor) => client.query(

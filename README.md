@@ -1268,6 +1268,12 @@ stays quiet when the gateway is down — a beat older than 90 seconds reads as
 offline, so the light goes red on its own. `HEARTBEAT_ONCE=1` sends one and
 exits, which is the quickest way to prove the token works.
 
+Goals run one at a time beside the heartbeat, so a half-hour run does not turn
+the light red or hold up calendar blocks that come due. A finished result the
+office could not take is sent again for about nine minutes rather than the goal
+being run twice. The script lives on the OpenClaw machine: after a change to it
+here, copy it over and restart it.
+
 **Why the browser cannot do this.** It used to try, and that was the bug. A
 cross-origin `no-cors` probe returns an *opaque* response: it resolves for a
 404, for a 500, and for any unrelated server on that port. It could only ever
@@ -1738,6 +1744,13 @@ Dropbox-related variables:
   the deployment's draining time (15s, see below).
 - `POSTGRES_CONNECT_TIMEOUT_MS` — how long a request waits for a database
   connection before failing (default `10000`).
+- `POSTGRES_QUERY_TIMEOUT_MS` — how long one query may take before the request
+  fails with a `503` and the connection is replaced (default `20000`).
+- `POSTGRES_STARTUP_WAIT_MS` — how long a deployment keeps trying a database it
+  cannot reach at startup before it exits (default `60000`, `0` to exit at once).
+  Keep it below the health check timeout.
+- `GOOGLE_REQUEST_TIMEOUT_MS` — how long one request to Google may take (default
+  `15000`). Reads are retried twice; writes never are.
 - `RESET_TIMER_ALLOW_LOOPBACK_WEBHOOKS` — **local testing only.** Set to
   `yes-allow-loopback-webhooks-for-local-tests` it lets the timer processor
   deliver to `127.0.0.1` / `localhost` as well as Pushcut, which is how the test
@@ -1783,7 +1796,7 @@ no server-side record, so logging out clears the browser's cookies but cannot
 recall a token that was copied out of one. To end every session at once —
 a lost phone, a token pasted somewhere it should not have been — rotate
 `SESSION_SECRET` and redeploy: every token signed with the old value stops
-working.
+working. Changing the passphrase does the same.
 
 **Two cookies, one session.** `agent_office_session` carries a signed,
 time-limited token and is `HttpOnly`, so no script can read it — which left a
@@ -1833,8 +1846,10 @@ raise an unhandled `error` event on the pool and take the process down with it.
 It is now logged once as `PostgreSQL: unavailable — …` (message and error code
 only; the connection string and password are redacted), the pool replaces the
 connection, and the next successful check logs `PostgreSQL: connection
-recovered.` In production a database that is unreachable at startup still
-stops the process: it never falls back to file storage.
+recovered.` A request that needs the database meanwhile gets a `503`. In
+production a database that is unreachable at startup is retried for
+`POSTGRES_STARTUP_WAIT_MS`, and then stops the process: it never falls back to
+file storage.
 
 ### Run exactly one instance
 
@@ -1882,5 +1897,6 @@ Enable the Google Calendar API and create a Google OAuth web client. Configure t
 - `PUBLIC_APP_URL` — the deployed app origin, without a trailing slash
 - `GOOGLE_REDIRECT_URI` — optional; defaults to `${PUBLIC_APP_URL}/api/calendar/oauth/callback`
 - `CALENDAR_TOKEN_ENCRYPTION_KEY` — optional dedicated encryption secret; otherwise the Google client secret derives the encryption key
+- `GOOGLE_REFRESH_TOKEN` — optional. Used when no account has been connected from the calendar, or when Google no longer accepts the connected one
 
 Add the callback URL as an exact authorized redirect URI in the Google OAuth client. Calendar v2 then provides the user-facing **Connect Google Calendar** action. Refresh tokens are encrypted before being stored in PostgreSQL; local development falls back to the ignored `dist/.app-settings.json` file.

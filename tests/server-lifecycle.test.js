@@ -217,6 +217,7 @@ test('production with an unreachable database exits instead of falling back, and
       NODE_ENV: 'production',
       SESSION_SECRET: 'lifecycle-session-secret-at-least-32-characters',
       DATABASE_URL: `postgresql://office:hunter2-db-password@127.0.0.1:${deadDbPort}/office`,
+      POSTGRES_STARTUP_WAIT_MS: '0',
     }),
     stdio: 'pipe',
   });
@@ -349,4 +350,60 @@ test('shutdown closes the PostgreSQL pool', { skip: skipPostgres }, async t => {
   assert.equal(await server.exited, 0);
   const left = await adminQuery('SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = $1', [appName]);
   assert.equal(left.rows[0].n, 0, 'no connection should outlive the process that opened it');
+});
+
+test('production waits for a database that is not up yet', { skip: skipPostgres }, async t => {
+  const relay = await startDatabaseRelay();
+  t.after(() => relay.close());
+  relay.set('down');
+  const up = setTimeout(() => relay.set('up'), 1500);
+  t.after(() => clearTimeout(up));
+  const server = await startServer(t, {
+    DATABASE_URL: relay.url(`ao-lifecycle-wait-${process.pid}`),
+    RAILWAY_ENVIRONMENT: 'production',
+    SESSION_SECRET: 'lifecycle-session-secret-at-least-32-characters',
+  });
+  assert.deepEqual(await (await fetch(`${server.origin}/healthz`)).json(), { ok: true, database: 'ok' });
+  assert.match(server.log(), /not reachable at startup/);
+});
+
+test('losing the connection in the middle of a transaction does not take the process down', { skip: skipPostgres }, async t => {
+  // A schema of its own, so the lock below holds up no other test file.
+  const schema = 'lifecycle_transaction_test';
+  const appName = `ao-lifecycle-tx-${process.pid}`;
+  await adminQuery(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+  await adminQuery(`CREATE SCHEMA ${schema}`);
+  const url = new URL(DATABASE_URL);
+  url.searchParams.set('application_name', appName);
+  url.searchParams.set('options', `-c search_path=${schema}`);
+  const server = await startServer(t, {
+    DATABASE_URL: url.toString(), GATEWAY_TOKEN: 'lifecycle-gateway-token', WORKFLOW_VERIFICATION: 'shadow',
+  });
+  const submit = key => fetch(`${server.origin}/api/verification/receipts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Gateway-Token': 'lifecycle-gateway-token' },
+    body: JSON.stringify({
+      idempotency_key: key, workflow: 'github-pull-request', repository: 'classical91/market-dashboard', agent: 'codex',
+      evidence: { pull_request: 12 },
+    }),
+  });
+
+  const { Client } = require('pg');
+  const locker = new Client({ connectionString: DATABASE_URL });
+  await locker.connect();
+  t.after(() => locker.end());
+  await locker.query('BEGIN');
+  await locker.query(`LOCK TABLE ${schema}.execution_receipts IN ACCESS EXCLUSIVE MODE`);
+  const waiting = submit('tx-lost');
+  await waitFor(async () => (await adminQuery(
+    `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+     WHERE application_name = $1 AND wait_event_type = 'Lock' AND query LIKE '%INSERT INTO execution_receipts%'`, [appName]
+  )).rowCount > 0, 5000, 'the submission never reached the lock');
+  const lost = await waiting;
+  await locker.query('ROLLBACK');
+
+  assert.equal(lost.status, 503);
+  assert.match((await lost.json()).error, /database is not answering/i);
+  assert.equal(server.child.exitCode, null);
+  assert.equal((await submit('tx-after')).status, 201, 'the next submission gets a working connection');
 });
