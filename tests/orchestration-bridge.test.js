@@ -248,3 +248,63 @@ test('build approval requires an authenticated Jason session and the waiting sta
     stop(server);
   }
 });
+
+// The saved goals, edited while the server runs: file storage reads the file
+// again for every request.
+function editGoal(server, id, change) {
+  const file = path.join(server.scratch, 'drops.json');
+  const drops = JSON.parse(fs.readFileSync(file, 'utf8'));
+  Object.assign(drops.find(drop => drop.id === id), change);
+  fs.writeFileSync(file, JSON.stringify(drops));
+}
+
+const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+
+test('a goal nobody ever reports on is failed, and can be approved and claimed however often it ran', async () => {
+  const server = await startServer();
+  const owner = { Cookie: server.cookie, 'Content-Type': 'application/json' };
+  const relay = { 'X-Gateway-Token': GATEWAY_TOKEN, 'Content-Type': 'application/json' };
+  const claim = async () => (await (await fetch(`${server.origin}/api/orchestration/goals/claim`, { method: 'POST', headers: relay })).json()).goal;
+  const sweep = () => fetch(`${server.origin}/api/calendar/runs/due`, { method: 'POST', headers: relay });
+  const read = async () => (await (await fetch(`${server.origin}/api/orchestration/goals`, { headers: owner })).json())[0];
+  try {
+    const { id } = await (await fetch(`${server.origin}/api/orchestration/goals`, {
+      method: 'POST', headers: owner, body: JSON.stringify({ goal: 'A long one.', priority: 'urgent' }),
+    })).json();
+    await claim();
+
+    editGoal(server, id, { orchestration_attempts: 3, orchestration_claimed_at: minutesAgo(30) });
+    await sweep();
+    assert.equal((await read()).orchestration_status, 'running', 'a third attempt is given its full run');
+    assert.equal(await claim(), null, 'and is not handed out a fourth time');
+
+    editGoal(server, id, { orchestration_claimed_at: minutesAgo(61) });
+    await sweep();
+    const failed = await read();
+    assert.equal(failed.orchestration_status, 'failed');
+    assert.match(failed.orchestration_error, /never reported back/);
+
+    // A goal in the queue is there because a person put it there.
+    editGoal(server, id, { orchestration_status: 'queued' });
+    assert.equal((await claim()).id, id);
+  } finally {
+    stop(server);
+  }
+});
+
+test('the relay can report a long cron list and a long result', async () => {
+  const server = await startServer();
+  const relay = { 'X-Gateway-Token': GATEWAY_TOKEN, 'Content-Type': 'application/json' };
+  try {
+    const cron_jobs = Array.from({ length: 300 }, (_, i) => ({
+      id: `job-${i}`, name: `Job ${i}`, description: 'd'.repeat(400), enabled: true, schedule: { kind: 'cron', expr: '0 9 * * *' },
+    }));
+    const beat = await fetch(`${server.origin}/api/gateway/heartbeat`, {
+      method: 'POST', headers: relay, body: JSON.stringify({ host: 'desk', agents: [], cron_jobs }),
+    });
+    assert.equal(beat.status, 200);
+    assert.equal((await beat.json()).cron_jobs, 300);
+  } finally {
+    stop(server);
+  }
+});

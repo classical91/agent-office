@@ -45,10 +45,13 @@ const INTERVAL_MS = Math.max(5, Number(process.env.HEARTBEAT_SECONDS) || 30) * 1
 const ONCE = process.env.HEARTBEAT_ONCE === '1';
 const PROBE_PATHS = ['/agents', '/api/agents', '/status', '/api/status', '/health', '/api/health'];
 const REQUEST_TIMEOUT_MS = 5000;
+// The office may write a result through to Google Calendar before it answers.
+const REPORT_TIMEOUT_MS = 30000;
 const TELEGRAM_TARGET = String(process.env.PENNY_TELEGRAM_TARGET || '5752282291').trim();
 const TELEGRAM_ACCOUNT = String(process.env.PENNY_TELEGRAM_ACCOUNT || 'oss').trim();
 const AGENT_TIMEOUT_MS = Math.max(60, Number(process.env.PENNY_GOAL_TIMEOUT_SECONDS) || 1800) * 1000;
 let cycleRunning = false;
+let goalRunning = false;
 const MEMORY_SYNC_MS = Math.max(1, Number(process.env.MEMORY_SYNC_MINUTES) || 15) * 60 * 1000;
 let lastMemorySyncAt = 0;
 let lastCronJobs = [];
@@ -175,7 +178,7 @@ async function beat() {
   }
 }
 
-async function officeRequest(route, options = {}) {
+async function officeRequest(route, { timeoutMs = REQUEST_TIMEOUT_MS, ...options } = {}) {
   const response = await fetch(`${OFFICE_URL}${route}`, {
     ...options,
     headers: {
@@ -184,10 +187,12 @@ async function officeRequest(route, options = {}) {
       'X-Gateway-Token': TOKEN,
       ...(options.headers || {}),
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Agent Office replied ${response.status}`);
+  if (!response.ok) {
+    throw Object.assign(new Error(payload.error || `Agent Office replied ${response.status}`), { status: response.status });
+  }
   return payload;
 }
 
@@ -257,25 +262,61 @@ async function runPennyGoal(goal) {
   }
 }
 
+// A finished run is reported until the office takes it. Losing the report to one
+// slow answer or a redeploy left the goal "running", and twenty minutes later it
+// was claimed and the whole run done again. An answer that refuses the report
+// (4xx) will not change, so that one is not repeated.
+const REPORT_RETRY_MS = [2000, 5000, 15000, 30000, 60000, 120000, 300000];
+
+async function reportGoal(goal, outcome) {
+  const body = JSON.stringify({ ...outcome, attempt: goal.orchestration_attempts });
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await officeRequest(`/api/orchestration/goals/${encodeURIComponent(goal.id)}`, {
+        method: 'PATCH', body, timeoutMs: REPORT_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const refused = error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+      if (refused || attempt >= REPORT_RETRY_MS.length) throw error;
+      console.error(`${new Date().toISOString()} could not report goal ${goal.id} (${error.message}); trying again in ${REPORT_RETRY_MS[attempt] / 1000}s`);
+      await new Promise(resolve => setTimeout(resolve, REPORT_RETRY_MS[attempt]));
+    }
+  }
+}
+
 async function relayOneGoal() {
-  const claimed = await officeRequest('/api/orchestration/goals/claim', { method: 'POST', body: '{}' });
+  const claimed = await officeRequest('/api/orchestration/goals/claim', { method: 'POST', body: '{}', timeoutMs: REPORT_TIMEOUT_MS });
   if (!claimed.goal) return false;
   const goal = claimed.goal;
   console.log(`${new Date().toISOString()} claimed Mission Control goal ${goal.id}`);
+  let outcome;
   try {
     const result = await runPennyGoal(goal);
-    const needsApproval = result.includes('[BUILD_APPROVAL_REQUIRED]');
-    await officeRequest(`/api/orchestration/goals/${encodeURIComponent(goal.id)}`, {
-      method: 'PATCH', body: JSON.stringify({ status: needsApproval ? 'needs_approval' : 'completed', result, attempt: goal.orchestration_attempts }),
-    });
-    console.log(`${new Date().toISOString()} ${needsApproval ? 'paused for approval' : 'completed'} Mission Control goal ${goal.id}`);
+    outcome = { status: result.includes('[BUILD_APPROVAL_REQUIRED]') ? 'needs_approval' : 'completed', result };
   } catch (error) {
-    await officeRequest(`/api/orchestration/goals/${encodeURIComponent(goal.id)}`, {
-      method: 'PATCH', body: JSON.stringify({ status: 'failed', error: error.message, attempt: goal.orchestration_attempts }),
-    }).catch(reportError => console.error(`${new Date().toISOString()} could not report goal failure: ${reportError.message}`));
+    outcome = { status: 'failed', error: error.message };
     console.error(`${new Date().toISOString()} failed Mission Control goal ${goal.id}: ${error.message}`);
   }
+  // Apart from the run, so trouble delivering a result never reads as the run
+  // having failed.
+  try {
+    await reportGoal(goal, outcome);
+    console.log(`${new Date().toISOString()} ${outcome.status === 'needs_approval' ? 'paused for approval' : `reported ${outcome.status}`} Mission Control goal ${goal.id}`);
+  } catch (error) {
+    console.error(`${new Date().toISOString()} could not report goal ${goal.id} as ${outcome.status}: ${error.message}`);
+  }
   return true;
+}
+
+// Goals run beside the cycle, one at a time. Penny can take half an hour over
+// one, and while the cycle waited for that no heartbeat went out: the office
+// showed the gateway offline, and calendar blocks that came due were missed.
+function startGoalRun() {
+  if (goalRunning) return;
+  goalRunning = true;
+  relayOneGoal()
+    .catch(error => console.error(`${new Date().toISOString()} goal relay failed: ${error.message}`))
+    .finally(() => { goalRunning = false; });
 }
 
 // Calendar blocks that are due become Mission Control goals through this call,
@@ -283,7 +324,7 @@ async function relayOneGoal() {
 // this only tells it that Penny is up and it is safe to ask.
 async function sweepDueCalendarRuns() {
   try {
-    const swept = await officeRequest('/api/calendar/runs/due', { method: 'POST', body: '{}' });
+    const swept = await officeRequest('/api/calendar/runs/due', { method: 'POST', body: '{}', timeoutMs: REPORT_TIMEOUT_MS });
     const dispatched = Array.isArray(swept.dispatched) ? swept.dispatched : [];
     if (dispatched.length) {
       console.log(`${new Date().toISOString()} dispatched ${dispatched.length} due calendar block(s) to Penny`);
@@ -313,7 +354,7 @@ async function cycle() {
     if (!gatewayUp) return;
     await syncMemoriesIfDue();
     await sweepDueCalendarRuns();
-    await relayOneGoal();
+    startGoalRun();
   } catch (error) {
     console.error(`${new Date().toISOString()} relay cycle failed: ${error.message}`);
   } finally {

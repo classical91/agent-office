@@ -609,3 +609,24 @@ test('a night shift is planned around both halves of itself', async () => {
     stop(server);
   }
 });
+
+test('items changed at the same moment all keep their change', async () => {
+  const server = await startServer();
+  try {
+    const added = await Promise.all(Array.from({ length: 8 }, (_, i) => addItem(server, { title: `Item ${i}` })));
+    const headers = { Cookie: server.cookie, 'Content-Type': 'application/json' };
+    const read = async () => {
+      const body = await (await fetch(`${server.origin}/api/planning`, { headers })).json();
+      return Array.isArray(body) ? body : body.items;
+    };
+    assert.equal((await read()).length, 8);
+
+    const answers = await Promise.all((await read()).map(item => fetch(`${server.origin}/api/planning/${item.id}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ title: `${item.title} edited` }),
+    })));
+    assert.ok(added.length === 8 && answers.every(answer => answer.status === 200));
+    assert.equal((await read()).filter(item => item.title.endsWith('edited')).length, 8);
+  } finally {
+    stop(server);
+  }
+});

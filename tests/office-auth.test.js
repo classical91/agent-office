@@ -7,6 +7,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -478,11 +479,13 @@ test('a hint that disagrees with a live session is put back in step', async t =>
 const crypto = require('node:crypto');
 
 // The key a development instance signs with when no SESSION_SECRET is set.
+// The passphrase hash stands in for the secret, and is in the key a second time
+// so that changing the passphrase ends old sessions on every deployment.
 // Rebuilt here only to prove what a token needs: the right key, and a future
 // expiry. Anything less is refused.
 function devSigningKey(passphrase) {
   const passphraseHash = crypto.createHash('sha256').update(passphrase, 'utf8').digest('hex');
-  return crypto.createHash('sha256').update(`agent-office-session:${passphraseHash}`, 'utf8').digest();
+  return crypto.createHash('sha256').update(`agent-office-session:${passphraseHash}:${passphraseHash}`, 'utf8').digest();
 }
 
 function signToken(key, claims) {
@@ -590,4 +593,48 @@ test('the logout response expires the session cookie itself, not only the hint',
   assert.match(cleared, /HttpOnly/);
   assert.match(cleared, /SameSite=Strict/);
   assert.match(cleared, /(?:^|; )Secure(?:;|$)/);
+});
+
+test('guesses sent all at once are still counted', async t => {
+  const server = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE } });
+  t.after(() => server.child.kill());
+
+  // Every request is open before any has been answered, so each one gets past
+  // the check made when it arrived.
+  const body = JSON.stringify({ passphrase: 'wrong' });
+  const sockets = await Promise.all(Array.from({ length: 30 }, () => new Promise((resolve, reject) => {
+    const socket = net.connect(server.port, '127.0.0.1', () => {
+      socket.write('POST /api/session HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n'
+        + `X-Forwarded-For: 203.0.113.90\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body.slice(0, 4)}`);
+      resolve(socket);
+    });
+    socket.on('error', reject);
+  })));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const statuses = await Promise.all(sockets.map(socket => new Promise(resolve => {
+    let received = '';
+    socket.on('data', chunk => { received += chunk; });
+    socket.on('close', () => resolve(Number(received.split(' ')[1])));
+    socket.write(body.slice(4));
+  })));
+
+  const judged = statuses.filter(status => status === 401).length;
+  assert.ok(judged > 0 && judged <= 10, `${judged} of 30 guesses were judged`);
+  assert.equal(statuses.filter(status => status === 429).length, 30 - judged);
+});
+
+test('changing the passphrase ends the sessions opened with the old one', async t => {
+  const SESSION_SECRET = 'a-session-secret-that-stays-the-same-throughout';
+  const before = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE, SESSION_SECRET } });
+  t.after(() => before.child.kill());
+  const session = await login(before.origin, PASSPHRASE, '203.0.113.91');
+  const token = cookieValue(findCookie(session, 'agent_office_session'));
+
+  const same = await startServer({ env: { DROPS_PASSPHRASE: PASSPHRASE, SESSION_SECRET } });
+  t.after(() => same.child.kill());
+  assert.equal((await readWith(same.origin, token)).status, 200, 'a restart keeps everyone signed in');
+
+  const changed = await startServer({ env: { DROPS_PASSPHRASE: 'a-new-passphrase', SESSION_SECRET } });
+  t.after(() => changed.child.kill());
+  assert.equal((await readWith(changed.origin, token)).status, 401);
 });

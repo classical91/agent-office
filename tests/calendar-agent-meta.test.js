@@ -127,3 +127,10 @@ test('isAgentOwned recognises agent blocks and ignores ordinary appointments', (
   assert.equal(meta.isAgentOwned({ eventKind: 'meeting' }), false);
   assert.equal(meta.isAgentOwned({}), false);
 });
+
+test('a patch for Google names every field, empty ones as null', () => {
+  const bag = meta.metaToGooglePatch({ agentId: 'codex' });
+  assert.equal(bag.aoAgentId, 'codex');
+  assert.equal(bag.aoExecutionId, null, 'left out, Google would keep the old value');
+  assert.deepEqual(meta.metaFromGooglePrivate(bag), meta.metaFromGooglePrivate({ aoAgentId: 'codex' }));
+});

@@ -345,3 +345,81 @@ test('the sync window spans a month back and a year forward', () => {
   assert.equal(window.timeMax, '2027-07-27T12:00:00.000Z');
   assert.equal(window.key, '2026-06-27..2027-07-27');
 });
+
+// -- Syncs that overlap, fail half way, or race a local edit --------
+
+const NOW = () => Date.parse('2026-07-27T12:00:00Z');
+const ids = list => list.map(item => item.id).sort();
+
+// A response the test releases when it is ready to.
+function held(value) {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  return { answer: () => gate.then(() => { if (value instanceof Error) throw value; return value; }), release };
+}
+
+test('callers that arrive together share one sync', async () => {
+  const page = held({ items: [event('a', '2026-08-01T09:00:00Z'), event('b', '2026-08-02T09:00:00Z')], nextSyncToken: 't' });
+  const google = fakeGoogle([page.answer]);
+  const sync = createGoogleSync({ request: google.request, now: NOW });
+  const both = Promise.all([sync.list(), sync.list()]);
+  page.release();
+  const [first, second] = await both;
+  assert.deepEqual(ids(first), ['a', 'b']);
+  assert.deepEqual(ids(second), ['a', 'b']);
+  assert.equal(google.calls.length, 1);
+});
+
+test('a full sync that fails part way keeps the events and the token it had', async () => {
+  const google = fakeGoogle([
+    { items: [event('a', '2026-08-01T09:00:00Z')], nextSyncToken: 'tok-1' },
+    { items: [event('b', '2026-08-02T09:00:00Z')], nextPageToken: 'p2' },
+    googleError(500),
+    { items: [], nextSyncToken: 'tok-2' },
+  ]);
+  const sync = createGoogleSync({ request: google.request, now: NOW });
+  await sync.list();
+  await assert.rejects(sync.list({ force: true }));
+  assert.deepEqual(ids(await sync.list()), ['a']);
+  assert.equal(google.calls[3].syncToken, 'tok-1');
+});
+
+test('edits made here while a sync is running survive it', async () => {
+  const page = held({ items: [event('old', '2026-08-01T09:00:00Z')], nextSyncToken: 't' });
+  const google = fakeGoogle([page.answer]);
+  const sync = createGoogleSync({ request: google.request, now: NOW });
+  const listing = sync.list();
+  sync.upsert(event('new', '2026-08-03T09:00:00Z'));
+  sync.remove('old');
+  page.release();
+  assert.deepEqual(ids(await listing), ['new']);
+});
+
+test('a sync begun before the account changed does not fill the new cache', async () => {
+  const page = held({ items: [event('theirs', '2026-08-01T09:00:00Z')], nextSyncToken: 'old-account' });
+  const google = fakeGoogle([page.answer, { items: [event('ours', '2026-08-01T09:00:00Z')], nextSyncToken: 'new' }]);
+  const sync = createGoogleSync({ request: google.request, now: NOW });
+  const before = sync.list();
+  sync.reset();
+  const after = await sync.list();
+  page.release();
+  await before;
+  assert.deepEqual(ids(after), ['ours']);
+  assert.equal(google.calls[1].syncToken, null);
+});
+
+test('a forced sync is not satisfied by an incremental one under way', async () => {
+  const delta = held({ items: [], nextSyncToken: 'tok-2' });
+  const google = fakeGoogle([
+    { items: [event('a', '2026-08-01T09:00:00Z')], nextSyncToken: 'tok-1' },
+    delta.answer,
+    { items: [event('b', '2026-08-01T09:00:00Z')], nextSyncToken: 'tok-3' },
+  ]);
+  const sync = createGoogleSync({ request: google.request, now: NOW });
+  await sync.list();
+  const incremental = sync.list();
+  const forced = sync.list({ force: true });
+  delta.release();
+  assert.deepEqual(ids(await incremental), ['a']);
+  assert.deepEqual(ids(await forced), ['b']);
+});

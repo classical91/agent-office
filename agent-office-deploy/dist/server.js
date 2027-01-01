@@ -88,6 +88,10 @@ function moveLegacyDataFiles() {
   }
 }
 const MAX_BODY_BYTES = 50 * 1024;
+// What the OpenClaw relay and the journal sync send is a whole inventory in one
+// body: a cron list, every agent's memories, a 40,000-character goal result.
+// Those routes check their token before reading, so they get more room.
+const MAX_MACHINE_BODY_BYTES = 1024 * 1024;
 // A photographed rota is the one body that is not a few fields of JSON. Base64
 // carries about a third more than the bytes it encodes, so this is the 5MB the
 // reader accepts plus that overhead and the envelope around it.
@@ -248,7 +252,9 @@ function sessionSigningKey() {
     ? SESSION_SECRET
     : (!IS_DEPLOYED ? PASSPHRASE_HASH : '');
   if (!material) return null;
-  return crypto.createHash('sha256').update(`agent-office-session:${material}`, 'utf8').digest();
+  // The passphrase is part of the key, so changing it ends every session that
+  // was opened with the old one.
+  return crypto.createHash('sha256').update(`agent-office-session:${material}:${PASSPHRASE_HASH}`, 'utf8').digest();
 }
 
 function createSessionToken(expiresAt = Date.now() + SESSION_TTL_MS) {
@@ -318,7 +324,20 @@ function loginThrottled(key) {
   return entry.count >= LOGIN_FAILURE_LIMIT;
 }
 
+// Both failure maps are keyed by address, so finished windows are dropped once
+// a map gets big instead of being kept for the life of the process.
+const FAILURE_MAP_SWEEP_SIZE = 1000;
+
+function sweepFailures(map, windowMs) {
+  if (map.size < FAILURE_MAP_SWEEP_SIZE) return;
+  const now = Date.now();
+  for (const [key, entry] of map) {
+    if (now - entry.first > windowMs) map.delete(key);
+  }
+}
+
 function recordLoginFailure(key) {
+  sweepFailures(loginFailures, LOGIN_FAILURE_WINDOW_MS);
   const entry = loginFailures.get(key);
   if (!entry || Date.now() - entry.first > LOGIN_FAILURE_WINDOW_MS) {
     loginFailures.set(key, { count: 1, first: Date.now() });
@@ -410,7 +429,9 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
 
 async function readRawBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    // Joined as bytes and decoded once: a character can straddle two chunks, and
+    // decoding each chunk on its own turns it into replacement characters.
+    const chunks = [];
     let size = 0;
     let settled = false;
 
@@ -430,13 +451,13 @@ async function readRawBody(req, maxBytes = MAX_BODY_BYTES) {
         req.destroy();
         return;
       }
-      body += chunk;
+      chunks.push(chunk);
     });
 
     req.on('end', () => {
       if (settled) return;
       settled = true;
-      resolve(body);
+      resolve(Buffer.concat(chunks).toString('utf8'));
     });
 
     req.on('error', error => {
@@ -1011,6 +1032,14 @@ const LIVE_ORCHESTRATION_STATES = ['queued', 'running', 'needs_approval'];
 // free to be claimed again - and free to be deleted, which is the difference
 // between "Penny is working on this" and "Penny died holding this".
 const STALE_CLAIM_MS = 20 * 60 * 1000;
+// A claim that goes stale this many times is not handed out again. The cap is on
+// re-claiming only: a goal that is queued was put there by a person (created,
+// approved or restored) and is always claimable, however often it has run.
+const MAX_CLAIM_ATTEMPTS = 3;
+// When such a goal is given up on. Longer than the 30 minutes the relay allows a
+// run by default, so a slow final attempt is not failed while it is working.
+const ABANDONED_CLAIM_MS = 60 * 60 * 1000;
+const ABANDONED_GOAL_ERROR = 'Penny claimed this goal several times and never reported back. Queue it again to retry.';
 
 async function loadDropsFromFile() {
   try {
@@ -1417,7 +1446,8 @@ function createFileStorage() {
             Date.now() - new Date(drop.orchestration_claimed_at || 0).getTime() > STALE_CLAIM_MS;
           return drop.agent === 'oss' && drop.subject === 'Mission Control' &&
             drop.priority === 'urgent' &&
-            (drop.orchestration_status === 'queued' || stale) && (Number(drop.orchestration_attempts) || 0) < 3;
+            (drop.orchestration_status === 'queued' ||
+              (stale && (Number(drop.orchestration_attempts) || 0) < MAX_CLAIM_ATTEMPTS));
         })
         .sort((a, b) => (Number(b.orchestration_rank) || 3) - (Number(a.orchestration_rank) || 3) ||
           new Date(a.date || a.created_at) - new Date(b.date || b.created_at))[0];
@@ -1428,6 +1458,22 @@ function createFileStorage() {
       goal.updated_at = new Date().toISOString();
       await saveDropsToFile(drops);
       return toClientDrop(goal);
+    },
+    async failAbandonedGoals() {
+      const drops = await loadDropsFromFile();
+      const now = Date.now();
+      const abandoned = drops.filter(drop => drop.agent === 'oss' && drop.subject === 'Mission Control'
+        && drop.orchestration_status === 'running' && !isNewsGoal(drop.id)
+        && (Number(drop.orchestration_attempts) || 0) >= MAX_CLAIM_ATTEMPTS
+        && now - new Date(drop.orchestration_claimed_at || 0).getTime() > ABANDONED_CLAIM_MS);
+      if (!abandoned.length) return [];
+      const at = new Date(now).toISOString();
+      abandoned.forEach(goal => Object.assign(goal, {
+        orchestration_status: 'failed', status: 'reviewing', orchestration_error: ABANDONED_GOAL_ERROR,
+        orchestration_completed_at: at, updated_at: at,
+      }));
+      await saveDropsToFile(drops);
+      return abandoned.map(toClientDrop);
     },
     async updateOrchestrationGoal(id, patch, attempt = null) {
       const drops = await loadDropsFromFile();
@@ -1946,6 +1992,18 @@ const POSTGRES_CONNECT_TIMEOUT_MS = (() => {
   const configured = Number.parseInt(process.env.POSTGRES_CONNECT_TIMEOUT_MS || '', 10);
   return Number.isFinite(configured) && configured >= 1000 ? Math.min(configured, 60000) : 10000;
 })();
+// The connect timeout covers getting a connection, not waiting on one: a
+// database that accepts a query and never answers held the request forever.
+const POSTGRES_QUERY_TIMEOUT_MS = (() => {
+  const configured = Number.parseInt(process.env.POSTGRES_QUERY_TIMEOUT_MS || '', 10);
+  return Number.isFinite(configured) && configured >= 1000 ? Math.min(configured, 120000) : 20000;
+})();
+// How long a deployment waits at startup for a database that is not answering
+// yet. Exiting at once spends Railway's limited restarts on a short outage.
+const POSTGRES_STARTUP_WAIT_MS = (() => {
+  const configured = Number.parseInt(process.env.POSTGRES_STARTUP_WAIT_MS || '', 10);
+  return Number.isFinite(configured) && configured >= 0 ? Math.min(configured, 10 * 60 * 1000) : 60000;
+})();
 const HEALTH_CHECK_TIMEOUT_MS = 2000;
 
 const databaseHealth = {
@@ -1989,6 +2047,27 @@ function watchPostgresPool(pool) {
   pool.on('error', error => {
     databaseHealth.markUnavailable(`idle connection lost: ${describeDatabaseError(error)}`);
   });
+  // The pool only listens to a client while it is idle. One checked out for a
+  // transaction has no listener, and losing its connection ended the process.
+  // The query in progress rejects as well, which is where it is handled.
+  pool.on('connect', client => {
+    client.on('error', () => undefined);
+  });
+}
+
+// The database could not be reached or stopped answering, as opposed to having
+// answered with an error. Worth retrying, and a 503 rather than a 500.
+const DATABASE_UNAVAILABLE_CODES = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE',
+  '57P01', '57P02', '57P03', '53300',
+]);
+
+function isDatabaseUnavailable(error) {
+  if (!error) return false;
+  const code = String(error.code || '');
+  return DATABASE_UNAVAILABLE_CODES.has(code) || /^08/.test(code)
+    || /timeout exceeded when trying to connect|connection terminated|query read timeout|client has encountered a connection error/i
+      .test(String(error.message || ''));
 }
 
 function withTimeout(promise, ms, message) {
@@ -2039,6 +2118,10 @@ async function createPostgresStorage() {
     // Without a bound, a database that stops answering leaves every request
     // (and the health check) waiting on a connection forever.
     connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
+    // Enforced by the client: a statement_timeout sent at connect is refused by
+    // some connection poolers. The pool discards a connection that timed out.
+    query_timeout: POSTGRES_QUERY_TIMEOUT_MS,
+    keepAlive: true,
   });
   watchPostgresPool(pool);
 
@@ -2250,6 +2333,8 @@ async function preparePostgresDatabase(pool) {
   // by visitor, and both run on every page view.
   await pool.query(`CREATE INDEX IF NOT EXISTS visits_last_seen_idx ON visits (last_seen_at DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS visits_visitor_idx ON visits (visitor_id)`);
+  // The storage ceiling is enforced newest-first on every recorded view.
+  await pool.query(`CREATE INDEX IF NOT EXISTS visits_created_idx ON visits (created_at DESC)`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS calendar_disabled_recurring_series (
@@ -2304,6 +2389,7 @@ async function preparePostgresDatabase(pool) {
     const legacyDrops = await loadDropsFromFile();
     if (legacyDrops.length > 0) {
       const client = await pool.connect();
+      let broken = null;
       try {
         await client.query('BEGIN');
         for (const drop of legacyDrops) {
@@ -2333,10 +2419,10 @@ async function preparePostgresDatabase(pool) {
         }
         await client.query('COMMIT');
       } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(rollbackError => { broken = rollbackError; });
         throw error;
       } finally {
-        client.release();
+        client.release(broken);
       }
     }
   }
@@ -2475,9 +2561,9 @@ function postgresStorageMethods(pool) {
             orchestration_attempts = orchestration_attempts + 1, updated_at = NOW()
         WHERE id = (
           SELECT id FROM drops
-          WHERE agent = 'oss' AND subject = 'Mission Control' AND priority = 'urgent' AND orchestration_attempts < 3
+          WHERE agent = 'oss' AND subject = 'Mission Control' AND priority = 'urgent'
             AND (orchestration_status = 'queued' OR
-                 (orchestration_status = 'running' AND id NOT LIKE 'goal-news-%' AND orchestration_claimed_at < NOW() - INTERVAL '20 minutes'))
+                 (orchestration_status = 'running' AND orchestration_attempts < ${MAX_CLAIM_ATTEMPTS} AND id NOT LIKE 'goal-news-%' AND orchestration_claimed_at < NOW() - INTERVAL '20 minutes'))
           ORDER BY orchestration_rank DESC, created_at ASC
           FOR UPDATE SKIP LOCKED
           LIMIT 1
@@ -2490,6 +2576,18 @@ function postgresStorageMethods(pool) {
                   orchestration_build_approved, orchestration_approved_at, orchestration_calendar_event_id
       `);
       return result.rows[0] ? toClientDrop(result.rows[0]) : null;
+    },
+    async failAbandonedGoals() {
+      const result = await pool.query(`
+        UPDATE drops
+        SET orchestration_status = 'failed', status = 'reviewing', orchestration_error = $1,
+            orchestration_completed_at = NOW(), updated_at = NOW()
+        WHERE agent = 'oss' AND subject = 'Mission Control' AND orchestration_status = 'running'
+          AND id NOT LIKE 'goal-news-%' AND orchestration_attempts >= $2::integer
+          AND COALESCE(orchestration_claimed_at, 'epoch'::timestamptz) < NOW() - ($3::integer * INTERVAL '1 second')
+        RETURNING *
+      `, [ABANDONED_GOAL_ERROR, MAX_CLAIM_ATTEMPTS, ABANDONED_CLAIM_MS / 1000]);
+      return result.rows.map(row => toClientDrop({ ...row, date: row.created_at }));
     },
     async approveOrchestrationGoal(id) {
       const result = await pool.query(`
@@ -3163,6 +3261,25 @@ function postgresStorageMethods(pool) {
   };
 }
 
+// Waits out a database that is briefly unreachable: a restart, or Railway's
+// private DNS not answering yet in a new container. Anything else - a wrong
+// password, a failed migration - is reported at once.
+async function connectPostgresAtStartup() {
+  // createStorage() is called near the top of this file, before the settings
+  // further down exist. Yielding once lets the rest of the file load first.
+  await null;
+  const deadline = Date.now() + POSTGRES_STARTUP_WAIT_MS;
+  for (let delay = 1000; ; delay = Math.min(delay * 2, 10000)) {
+    try {
+      return await createPostgresStorage();
+    } catch (error) {
+      if (!isDatabaseUnavailable(error) || lifecycle.shuttingDown || Date.now() + delay > deadline) throw error;
+      console.error(`PostgreSQL: not reachable at startup (${describeDatabaseError(error)}); trying again in ${delay / 1000}s.`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
 async function createStorage() {
   const isProduction = process.env.NODE_ENV === 'production'
     || Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME);
@@ -3170,7 +3287,7 @@ async function createStorage() {
     throw new Error('Persistent PostgreSQL storage is required in production; DATABASE_URL is not set.');
   }
   try {
-    const postgres = await createPostgresStorage();
+    const postgres = isProduction ? await connectPostgresAtStartup() : await createPostgresStorage();
     storageKind = postgres ? 'postgres' : 'file';
     const storage = postgres || createFileStorage();
     await storage.deleteAppSetting('google_calendar_account');
@@ -3441,9 +3558,20 @@ async function deleteStoredGcalSecret(key) {
 // outside Agent Office.
 
 let eventMetaCache = null;
+let eventMetaLoading = null;
+let eventMetaSave = Promise.resolve();
 
-async function loadEventMetaMap() {
-  if (eventMetaCache) return eventMetaCache;
+// One load, shared. Two requests that each read the map would hold two copies,
+// and whichever finished second would drop the other's edit.
+function loadEventMetaMap() {
+  if (eventMetaCache) return Promise.resolve(eventMetaCache);
+  if (!eventMetaLoading) {
+    eventMetaLoading = readEventMetaMap().finally(() => { eventMetaLoading = null; });
+  }
+  return eventMetaLoading;
+}
+
+async function readEventMetaMap() {
   const storage = await storageReady;
   const raw = await storage.getAppSetting(CALENDAR_EVENT_META_SETTING);
   try {
@@ -3456,10 +3584,16 @@ async function loadEventMetaMap() {
   return eventMetaCache;
 }
 
-async function saveEventMetaMap(map) {
+// Saved one at a time, each writing the map as it is when its turn comes. Sent
+// together they use separate connections, and the older copy can land last.
+function saveEventMetaMap(map) {
   eventMetaCache = map;
-  const storage = await storageReady;
-  await storage.setAppSetting(CALENDAR_EVENT_META_SETTING, JSON.stringify(map));
+  const write = eventMetaSave.then(async () => {
+    const storage = await storageReady;
+    await storage.setAppSetting(CALENDAR_EVENT_META_SETTING, JSON.stringify(map));
+  });
+  eventMetaSave = write.catch(() => undefined);
+  return write;
 }
 
 async function getEventMeta(eventId) {
@@ -3504,15 +3638,26 @@ async function saveSchedulingPreferences(input) {
   return normalized;
 }
 
-async function getGcalRefreshToken() {
-  const environmentToken = String(process.env.GOOGLE_REFRESH_TOKEN || '').trim();
-  if (environmentToken) return environmentToken;
+// Every refresh token on hand, best first. The stored one comes from pressing
+// Connect, so it is newer than a GOOGLE_REFRESH_TOKEN set on the deployment;
+// with the variable first, a reconnect worked for an hour and then went back to
+// the token it was meant to replace. getGcalToken() tries the next one when
+// Google says the first is no longer valid.
+async function getGcalRefreshTokens() {
+  let stored = '';
   try {
-    return await getStoredGcalSecret(GOOGLE_REFRESH_TOKEN_SETTING);
+    stored = await getStoredGcalSecret(GOOGLE_REFRESH_TOKEN_SETTING);
   } catch (error) {
+    // Storage being down is not "never connected": let that one through.
+    if (isDatabaseUnavailable(error)) throw error;
     console.error('Unable to decrypt the stored Google Calendar refresh token.', error.message);
-    return '';
   }
+  const environmentToken = String(process.env.GOOGLE_REFRESH_TOKEN || '').trim();
+  return [...new Set([stored, environmentToken].filter(Boolean))];
+}
+
+async function getGcalRefreshToken() {
+  return (await getGcalRefreshTokens())[0] || '';
 }
 
 // Google's own message is far more useful than a generic failure string, and
@@ -3606,6 +3751,27 @@ function createGcalOAuthState(redirectUri) {
   });
 }
 
+const GCAL_REQUEST_TIMEOUT_MS = (() => {
+  const configured = Number.parseInt(process.env.GOOGLE_REQUEST_TIMEOUT_MS || '', 10);
+  return Number.isFinite(configured) && configured >= 100 ? Math.min(configured, 60000) : 15000;
+})();
+// Waits before a read is tried again. Writes are never repeated: a create that
+// timed out may still have been made.
+const GCAL_RETRY_DELAYS_MS = [300, 1200];
+
+// Marks a failure as Google's, so the route handler can tell Google refusing
+// this server apart from this server refusing the caller.
+function googleError(message, statusCode, reason = '') {
+  const error = new Error(message);
+  error.upstream = 'google';
+  error.reason = reason;
+  if (statusCode) error.statusCode = statusCode;
+  return error;
+}
+
+// Always settles. A connection Google accepts and never answers, or drops half
+// way through a body, used to leave the promise pending for good - and with it
+// the calendar dispatch queue and every later wellness sync.
 function gcalHttpsRequest(options, body) {
   return new Promise((resolve, reject) => {
     const bodyBuf = body ? Buffer.from(body) : null;
@@ -3616,88 +3782,147 @@ function gcalHttpsRequest(options, body) {
         ...(bodyBuf ? { 'Content-Length': bodyBuf.length } : {})
       }
     };
+    let timer = null;
+    const settle = (done, value) => { clearTimeout(timer); done(value); };
+    const fail = error => settle(reject, error.upstream
+      ? error
+      : googleError(`Google Calendar could not be reached (${error.code || error.message}).`));
     const req = https.request(reqOptions, res => {
-      let data = '';
-      res.on('data', chunk => { data += chunk; });
+      const chunks = [];
+      res.on('data', chunk => { chunks.push(chunk); });
+      res.on('error', fail);
       res.on('end', () => {
-        if (!data) {
-          if (res.statusCode >= 400) {
-            const error = new Error(`Google API HTTP ${res.statusCode}`);
-            error.statusCode = res.statusCode;
-            reject(error);
-          } else {
-            resolve({});
-          }
-          return;
-        }
+        const data = Buffer.concat(chunks).toString('utf8');
+        let parsed = {};
         try {
-          const parsed = JSON.parse(data);
-          if (res.statusCode >= 400) {
-            const err = new Error(
-              (parsed.error && (parsed.error.message || parsed.error)) ||
-              `Google API HTTP ${res.statusCode}`
-            );
-            err.statusCode = res.statusCode;
-            reject(err);
-          } else {
-            resolve(parsed);
-          }
-        } catch (e) { reject(e); }
+          if (data) parsed = JSON.parse(data);
+        } catch {
+          // An HTML error page from a proxy in between still has a status.
+          if (res.statusCode < 400) return fail(googleError('Google sent an unreadable response.', 502));
+        }
+        if (res.statusCode < 400) return settle(resolve, parsed);
+        const detail = (parsed && parsed.error) || '';
+        const first = Array.isArray(detail.errors) ? detail.errors[0] : null;
+        return fail(googleError(
+          detail.message || (typeof detail === 'string' && detail) || `Google API HTTP ${res.statusCode}`,
+          res.statusCode,
+          (first && first.reason) || ''
+        ));
       });
     });
-    req.on('error', reject);
+    // A deadline for the whole exchange, not for each quiet spell on the socket.
+    timer = setTimeout(() => {
+      req.destroy(googleError(`Google did not answer within ${GCAL_REQUEST_TIMEOUT_MS / 1000}s.`, 504));
+    }, GCAL_REQUEST_TIMEOUT_MS);
+    req.on('error', fail);
     if (bodyBuf) req.write(bodyBuf);
     req.end();
   });
 }
 
+let gcalTokenRefresh = null;
+
+// Replaces the cached access token, and disowns a refresh still in flight: it
+// was asked for with a credential that has just been replaced or removed.
+function setGcalToken(token) {
+  gcalToken = token;
+  gcalTokenRefresh = null;
+}
+
+// One refresh at a time: a page load asks for the token several times over.
 async function getGcalToken() {
   if (gcalToken && gcalToken.expires_at > Date.now() + 60000) {
     return gcalToken.access_token;
   }
+  if (!gcalTokenRefresh) {
+    const refresh = refreshGcalToken().then(token => {
+      if (gcalTokenRefresh === refresh) gcalToken = token;
+      return token.access_token;
+    }).finally(() => {
+      if (gcalTokenRefresh === refresh) gcalTokenRefresh = null;
+    });
+    gcalTokenRefresh = refresh;
+  }
+  return gcalTokenRefresh;
+}
+
+async function refreshGcalToken() {
   if (!hasGcalClientCredentials()) {
     const error = new Error('Google OAuth client credentials are not configured.');
     error.statusCode = 503;
     throw error;
   }
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
-  const refreshToken = await getGcalRefreshToken();
-  if (!refreshToken) {
+  const refreshTokens = await getGcalRefreshTokens();
+  if (!refreshTokens.length) {
     const error = new Error('Google Calendar is not connected.');
     error.statusCode = 503;
     throw error;
   }
-  const body = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID,
-    client_secret: GOOGLE_CLIENT_SECRET,
-    refresh_token: refreshToken,
-    grant_type: 'refresh_token'
-  }).toString();
-  const data = await gcalHttpsRequest({
-    host: 'oauth2.googleapis.com',
-    path: '/token',
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-  }, body);
-  gcalToken = {
-    access_token: data.access_token,
-    expires_at: Date.now() + ((data.expires_in || 3600) - 60) * 1000
-  };
-  return gcalToken.access_token;
+  let lastError = null;
+  for (const refreshToken of refreshTokens) {
+    try {
+      const data = await gcalHttpsRequest({
+        host: 'oauth2.googleapis.com',
+        path: '/token',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+      }, new URLSearchParams({
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token'
+      }).toString());
+      if (!data.access_token) throw googleError('Google did not return an access token.', 502);
+      return {
+        access_token: data.access_token,
+        expires_at: Date.now() + ((data.expires_in || 3600) - 60) * 1000
+      };
+    } catch (error) {
+      lastError = error;
+      if (!/invalid_grant/i.test(error.message)) break;
+    }
+  }
+  // Google's 400 or 401 here is about our credential, not the caller's request.
+  if (lastError.statusCode < 500) lastError.statusCode = 502;
+  throw lastError;
+}
+
+function isRetryableGcalRead(error) {
+  if (error.statusCode === 504) return false; // Already waited the full timeout.
+  if (!error.statusCode || error.statusCode >= 500 || error.statusCode === 429) return true;
+  return error.statusCode === 403 && /rateLimitExceeded/i.test(error.reason);
 }
 
 async function gcalApiRequest(pathname, options = {}) {
-  const token = options.accessToken || await getGcalToken();
+  const method = options.method || 'GET';
   const body = options.body === undefined ? null : JSON.stringify(options.body);
-  return gcalHttpsRequest({
-    host: options.host || 'www.googleapis.com',
-    path: pathname,
-    method: options.method || 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { 'Content-Type': 'application/json; charset=utf-8' } : {}),
-    },
-  }, body);
+  let refreshed = false;
+  for (let retry = 0; ;) {
+    const token = await getGcalToken();
+    try {
+      return await gcalHttpsRequest({
+        host: 'www.googleapis.com',
+        path: pathname,
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body ? { 'Content-Type': 'application/json; charset=utf-8' } : {}),
+        },
+      }, body);
+    } catch (error) {
+      // Refused before its time was up: access was revoked or re-granted. Safe
+      // for writes too, since a 401 means nothing was done.
+      if (error.statusCode === 401 && !refreshed) {
+        refreshed = true;
+        if (gcalToken && gcalToken.access_token === token) setGcalToken(null);
+        continue;
+      }
+      if (method !== 'GET' || retry >= GCAL_RETRY_DELAYS_MS.length || !isRetryableGcalRead(error)) throw error;
+      await new Promise(resolve => setTimeout(resolve, GCAL_RETRY_DELAYS_MS[retry]));
+      retry += 1;
+    }
+  }
 }
 
 function toClientGoogleEvent(event, localMeta) {
@@ -4116,7 +4341,15 @@ async function commitScheduleBlocks(blocks) {
       meta: block.meta || {},
     };
     if (connected) {
-      created.push(await createGoogleCalendarEvent(payload));
+      try {
+        created.push(await createGoogleCalendarEvent(payload));
+      } catch (error) {
+        // Say what did land, so the week is not accepted twice to fix the rest.
+        if (created.length) {
+          error.partial = `${created.length} of ${blocks.length} blocks were added before this failed.`;
+        }
+        throw error;
+      }
       continue;
     }
     const id = await storage.createCalendarEvent(payload);
@@ -4571,6 +4804,11 @@ async function reconcileCalendarExecutions() {
  * settle before anything new is dispatched, so the concurrency count is real.
  */
 async function sweepDueCalendarRuns(now = new Date(), options = {}) {
+  // Before reconciling, so a block whose goal was given up on is released and
+  // stops holding one of the concurrent-run slots.
+  for (const goal of await (await storageReady).failAbandonedGoals()) {
+    console.warn(`Mission Control: goal ${goal.id} was claimed ${goal.orchestration_attempts} times without a result; marked failed.`);
+  }
   const reconciled = await reconcileCalendarExecutions();
   const due = await dueCalendarRuns(now);
   const dispatched = [];
@@ -4791,13 +5029,15 @@ async function patchGoogleCalendarEvent(eventId, patch) {
   const metaPatch = patch.meta && typeof patch.meta === 'object' ? { ...patch.meta } : {};
   if (patch.type) metaPatch.eventKind = String(patch.type);
   if (patch.type || Object.keys(metaPatch).length) {
-    // Google replaces the whole private bag on a patch, so merge against what
-    // Agent Office already knows rather than sending the delta alone.
+    // A patch leaves the properties it does not name as they were, so a field
+    // that is now empty has to be sent as null. Otherwise a finished run's
+    // execution id stays on the Google event, is read back on the next sync, and
+    // the block can never be dispatched again.
     const merged = await patchEventMeta(`gcal:${eventId}`, metaPatch);
     body.extendedProperties = {
       private: {
         agentOfficeType: merged.eventKind || String(patch.type || 'meeting'),
-        ...agentMeta.metaToGooglePrivate(merged),
+        ...agentMeta.metaToGooglePatch(merged),
       },
     };
   }
@@ -4811,12 +5051,8 @@ async function patchGoogleCalendarEvent(eventId, patch) {
 }
 
 async function deleteGoogleCalendarEvent(eventId) {
-  const result = await gcalApiRequest(`/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`, {
-    method: 'DELETE',
-  });
-  gcalSync.remove(eventId);
+  await wellnessGoogleApi.remove(eventId);
   await deleteEventMeta(`gcal:${eventId}`);
-  return result;
 }
 
 // ── Workouts and meals into Google ─────────────────────────────────────────
@@ -5018,6 +5254,7 @@ function shortcutsThrottled(key) {
 }
 
 function recordShortcutsFailure(key) {
+  sweepFailures(shortcutsFailures, SHORTCUTS_FAILURE_WINDOW_MS);
   const entry = shortcutsFailures.get(key);
   if (!entry || Date.now() - entry.first > SHORTCUTS_FAILURE_WINDOW_MS) {
     shortcutsFailures.set(key, { count: 1, first: Date.now() });
@@ -5834,6 +6071,17 @@ async function buildMonthBillPayload(storage, now = new Date(), timeZone = '') {
   return monthBill.billPayload(summary, { now, timezone: process.env.TZ || '' });
 }
 
+// One read-change-write of an app_settings row at a time. Without this, two
+// planning items ticked together each saved a list missing the other's change,
+// and the timer cycle could write over an edit made while it was running.
+const settingQueues = new Map();
+
+function withSettingLock(key, work) {
+  const next = (settingQueues.get(key) || Promise.resolve()).then(work);
+  settingQueues.set(key, next.catch(() => undefined));
+  return next;
+}
+
 async function loadResetTimers(storage) {
   return resetTimers.parseStoredTimers(await storage.getAppSetting(resetTimers.STORAGE_KEY));
 }
@@ -5885,10 +6133,13 @@ async function runResetTimerCycle(storage, options = {}) {
   const outcome = await resetTimers.processDueTimers({ timers: stored, ...options });
   if (!outcome.changed) return { results: outcome.results, applied: 0, timers: stored };
 
-  const current = await loadResetTimers(storage);
-  const merged = resetTimers.applyTimerUpdates(current, outcome.updates);
-  if (merged.applied) await storage.setAppSetting(resetTimers.STORAGE_KEY, JSON.stringify(merged.items));
-  return { results: outcome.results, applied: merged.applied, timers: stored };
+  const applied = await withSettingLock(resetTimers.STORAGE_KEY, async () => {
+    const current = await loadResetTimers(storage);
+    const merged = resetTimers.applyTimerUpdates(current, outcome.updates);
+    if (merged.applied) await storage.setAppSetting(resetTimers.STORAGE_KEY, JSON.stringify(merged.items));
+    return merged.applied;
+  });
+  return { results: outcome.results, applied, timers: stored };
 }
 
 // Failures are logged one line per timer, by title and webhook host. The URL
@@ -6913,7 +7164,16 @@ function normalizeJournalPayload(raw) {
 // ---------------------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
-  const parsedUrl = new URL(req.url, getRequestOrigin(req));
+  // `GET //` is a valid request line and not a valid URL. Thrown here, outside
+  // the handler's try, it used to end the process - for anyone, signed in or not.
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, getRequestOrigin(req));
+  } catch {
+    applySecurityHeaders(res);
+    sendJson(res, 400, { error: 'Bad request.' });
+    return;
+  }
   const pathname = parsedUrl.pathname;
 
   if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -7257,7 +7517,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'PATCH' && pathname.startsWith('/api/orchestration/goals/')) {
       if (!requireGatewayToken(res, req)) return;
       const id = pathname.slice('/api/orchestration/goals/'.length).trim();
-      const input = await readJsonBody(req);
+      const input = await readJsonBody(req, MAX_MACHINE_BODY_BYTES);
       const state = cleanText(input.status, 24).toLowerCase();
       if (!['needs_approval', 'completed', 'failed'].includes(state)) {
         sendJson(res, 400, { error: 'Status must be needs_approval, completed, or failed.' });
@@ -7291,7 +7551,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/gateway/heartbeat') {
       if (!requireGatewayToken(res, req)) return;
 
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, MAX_MACHINE_BODY_BYTES);
       const rawAgents = Array.isArray(body.agents) ? body.agents.slice(0, 100) : [];
       const rawCronJobs = Array.isArray(body.cron_jobs) ? body.cron_jobs.slice(0, 1000) : [];
       // A beat without a cron list (the relay could not read it yet) keeps the
@@ -7564,7 +7824,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: 'Invalid or missing journal token.' });
         return;
       }
-      const payload = normalizeJournalPayload(await readJsonBody(req));
+      const payload = normalizeJournalPayload(await readJsonBody(req, MAX_MACHINE_BODY_BYTES));
       await storage.setAppSetting(TRADERCLAW_JOURNAL_KEY, JSON.stringify(payload));
       sendJson(res, 200, { ok: true, synced_at: payload.synced_at, counts: payload.counts });
       return;
@@ -7614,7 +7874,13 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readJsonBody(req);
-      const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
+      // Asked again now the body is in: requests opened together all pass the
+      // check above before any of them has failed. Nothing below awaits.
+      if (loginThrottled(loginKey)) {
+        sendJson(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+        return;
+      }
+      const passphrase = body && typeof body.passphrase === 'string' ? body.passphrase : '';
       if (!passphrase || !safeCompareHash(passphrase, PASSPHRASE_HASH)) {
         recordLoginFailure(loginKey);
         sendJson(res, 401, { error: 'Incorrect passphrase.' });
@@ -7843,7 +8109,7 @@ const server = http.createServer(async (req, res) => {
     // -- MEMORIES API -------------------------------------------
     if (req.method === 'POST' && pathname === '/api/memories/sync') {
       if (!requireGatewayToken(res, req)) return;
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, MAX_MACHINE_BODY_BYTES);
       const incoming = body && Array.isArray(body.memories) ? body.memories : [];
       if (!incoming.length || incoming.length > 50) {
         sendJson(res, 400, { error: 'Provide between 1 and 50 memory snapshots.' });
@@ -8152,9 +8418,9 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const items = await loadPlanningItems(storage);
       const item = planning.createItem(payload.value);
-      const failure = await savePlanningItems(storage, [...items, item]);
+      const failure = await withSettingLock(planning.STORAGE_KEY, async () =>
+        savePlanningItems(storage, [...await loadPlanningItems(storage), item]));
       if (failure) {
         sendJson(res, 400, { error: failure });
         return;
@@ -8173,39 +8439,31 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const items = await loadPlanningItems(storage);
-      const index = items.findIndex(entry => entry.id === id);
-      if (index === -1) {
-        sendJson(res, 404, { error: 'Planning item not found.' });
-        return;
-      }
-
-      if (req.method === 'DELETE') {
-        const failure = await savePlanningItems(storage, items.filter(entry => entry.id !== id));
-        if (failure) {
-          sendJson(res, 400, { error: failure });
+      // The body is read before the list: everything from the read of the list
+      // to its write happens under the lock.
+      let patch = null;
+      if (req.method === 'PATCH') {
+        const payload = planning.validateInput(await readJsonBody(req), true);
+        if (!payload.ok) {
+          sendJson(res, 400, { error: payload.error });
           return;
         }
-        sendJson(res, 200, { ok: true });
-        return;
+        patch = payload.value;
       }
 
-      const payload = planning.validateInput(await readJsonBody(req), true);
-      if (!payload.ok) {
-        sendJson(res, 400, { error: payload.error });
-        return;
-      }
-
-      const updated = planning.applyUpdate(items[index], payload.value);
-      const next = items.slice();
-      next[index] = updated;
-      const failure = await savePlanningItems(storage, next);
-      if (failure) {
-        sendJson(res, 400, { error: failure });
-        return;
-      }
-
-      sendJson(res, 200, updated);
+      const outcome = await withSettingLock(planning.STORAGE_KEY, async () => {
+        const items = await loadPlanningItems(storage);
+        const index = items.findIndex(entry => entry.id === id);
+        if (index === -1) return { status: 404, body: { error: 'Planning item not found.' } };
+        const updated = patch ? planning.applyUpdate(items[index], patch) : null;
+        const next = items.slice();
+        if (updated) next[index] = updated;
+        else next.splice(index, 1);
+        const failure = await savePlanningItems(storage, next);
+        if (failure) return { status: 400, body: { error: failure } };
+        return { status: 200, body: updated || { ok: true } };
+      });
+      sendJson(res, outcome.status, outcome.body);
       return;
     }
 
@@ -8221,7 +8479,8 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'PUT' && pathname === '/api/reset-timers') {
       if (!requireDropsAuth(res, req)) return;
-      const body = await readJsonBody(req);
+      // Room for the largest list validateStoredItems() accepts.
+      const body = await readJsonBody(req, resetTimers.MAX_ENCODED_LENGTH * 2);
       // Records are stored exactly as the page wrote them - webhook URL and
       // notification history included - because this is the one place they
       // live. Only the shape and the size are the server's business.
@@ -8230,7 +8489,8 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, checked.status, { error: checked.error });
         return;
       }
-      await storage.setAppSetting(resetTimers.STORAGE_KEY, checked.encoded);
+      await withSettingLock(resetTimers.STORAGE_KEY, () =>
+        storage.setAppSetting(resetTimers.STORAGE_KEY, checked.encoded));
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -8654,10 +8914,10 @@ const server = http.createServer(async (req, res) => {
         }
         // A newly authorized account invalidates any sync token from the old one.
         resetGcalSyncCache();
-        gcalToken = {
+        setGcalToken({
           access_token: data.access_token,
           expires_at: Date.now() + ((data.expires_in || 3600) - 60) * 1000,
-        };
+        });
         sendGcalOAuthResult(res, true, 'Authorization is complete. You can return to Calendar.');
       } catch (error) {
         console.error('Google Calendar OAuth callback failed.', error);
@@ -8735,7 +8995,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       await deleteStoredGcalSecret(GOOGLE_REFRESH_TOKEN_SETTING);
-      gcalToken = null;
+      setGcalToken(null);
       resetGcalSyncCache();
       sendJson(res, 200, { connected: false, syncState: 'disconnected' });
       return;
@@ -9089,10 +9349,35 @@ const server = http.createServer(async (req, res) => {
 
     await handleStatic(req, res, pathname);
   } catch (error) {
-    const statusCode = error.statusCode || 500;
-    sendJson(res, statusCode, { error: error.message || 'Internal server error' });
+    const failure = describeRequestFailure(error);
+    if (failure.status >= 500) {
+      console.error(`${req.method} ${pathname} failed (${failure.status}): ${describeDatabaseError(error)}`);
+    }
+    // Part of the answer has gone out already; writing headers again would throw.
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    sendJson(res, failure.status, { error: failure.message });
   }
 });
+
+// What a caller is told when a request fails. An unexpected error is logged by
+// the handler and answered without its text, which can name tables and hosts.
+function describeRequestFailure(error) {
+  if (error && error.upstream === 'google') {
+    // Google's 401 is about this server's access to Google. Passed on as a 401,
+    // the page reads it as an expired Office session and asks for the passphrase.
+    const status = !error.statusCode || error.statusCode === 401 ? 502 : error.statusCode;
+    return { status, message: [error.partial, describeGcalError(error)].filter(Boolean).join(' ') };
+  }
+  if (error instanceof URIError) return { status: 400, message: 'Bad request.' };
+  if (error && error.statusCode) return { status: error.statusCode, message: error.message || 'Request failed.' };
+  if (isDatabaseUnavailable(error)) {
+    return { status: 503, message: 'The database is not answering. Try again in a moment.' };
+  }
+  return { status: 500, message: 'Internal server error' };
+}
 
 // -- LIFECYCLE -------------------------------------------------
 //
